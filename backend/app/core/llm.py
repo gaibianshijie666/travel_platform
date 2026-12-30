@@ -64,6 +64,34 @@ def _failure(exc: APIError) -> LLMError:
     return LLMError("DeepSeek 暂时未能完成请求。")
 
 
+def web_search(messages: list[dict]) -> dict:
+    """核对服务端搜索记录和引用后再展示正文，不提前转发未验证的流片段。"""
+    client = _get_client()
+    stats = {"model": settings.llm_model, "thinking": False, "format": "web", "stream": False, "ok": False}
+    trace = _trace.get()
+    if trace is not None:
+        trace.append(stats)
+    started = perf_counter()
+    try:
+        response = client.chat.completions.create(
+            model=settings.llm_model,
+            messages=messages,
+            tools=[{"type": "deepseek_web_search"}],
+            extra_body={"thinking": {"type": "disabled"}},
+            timeout=35.0,
+        )
+        _record_usage(stats, response)
+        if not response.choices or response.choices[0].finish_reason != "stop":
+            raise LLMError("联网查询未完成，请稍后重试。")
+        stats["ok"] = True
+        return response.choices[0].message.model_dump()
+    except APIError as exc:
+        stats["status"] = getattr(exc, "status_code", None)
+        raise _failure(exc) from None
+    finally:
+        stats["ms"] = round((perf_counter() - started) * 1000)
+
+
 def _send(messages: list[dict], schema: dict | None, temperature: float, streaming: bool) -> Iterator[str]:
     client = _get_client()
     args = {

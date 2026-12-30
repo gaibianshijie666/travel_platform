@@ -10,6 +10,7 @@ from app.core.common import BusinessError, money, redact, today
 from app.core.db import SessionLocal, transaction
 from app.core.permissions import current
 from app.core.policy import policy_citation
+from app.engines import web as live
 from app.engines.biz import engine as actions
 from app.engines.biz import service
 from app.engines.nl2sql.generator import answer_data
@@ -225,6 +226,16 @@ def order(state: dict) -> dict:
     if not row["blocked"]:
         text += "\n这次仅查询，未提交任何操作。"
     return reply(text, ctx, **payload)
+
+
+def web(state: dict) -> dict:
+    ctx, q = dict(state["context"]), state["message"]
+    result = live.search(q, ctx)
+    if result.get("citations"):
+        if lang.LIVE.search(q):
+            ctx["web_question"] = q
+        ctx["last"] = "web"
+    return reply(result.pop("answer"), ctx, **result)
 
 
 def knowledge(state: dict) -> dict:

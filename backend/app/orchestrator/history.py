@@ -104,7 +104,7 @@ def process(state: dict, sink: Callable[[str], None] | None = None) -> dict:
             result = graph.invoke(state)
         if calls:
             result["payload"]["model_calls"] = calls
-            if not all(c["ok"] for c in calls):
+            if result["intent"] != "web" and not all(c["ok"] for c in calls):
                 result["note"] = "DeepSeek 本次未完整响应，已使用可核实的规则或资料。"
         if result.get("note"):
             result["payload"]["note"] = result["note"] + result["payload"].get("note", "")

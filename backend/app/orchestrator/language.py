@@ -129,10 +129,25 @@ def _model(q: str, context: dict) -> dict:
     return value
 
 
+LIVE = re.compile(
+    r"天气|气温|气象|温度|降[雨雪水]|[下有暴][雨雪]|台风|风力|几度|带伞|预警|公告|通告|闭[园馆山门]|"
+    r"开[园馆山]|开放时间|开放吗|是否开放|正常开放|暂停开放|限流|临时关闭|交通管制|停运|"
+    r"联网[搜查检]|网上查|实时路况|最新票价|(?:今天|明天|现在|周末).{0,12}(?:开放|开门|能去|能进|开吗)"
+)
+PRIVATE = re.compile(
+    r"订单|退款|退订|预订|订房|营收|营业额|销售额|经营数据|账号|密码|密钥|身份证|手机号|银行卡|到账|入住人"
+)
+WEB_FOLLOWUP = re.compile(
+    r"(?:那|那么)?(?:今天|明天|后天|周末|下周[一二三四五六日]?|那里|现在)(?:呢|怎么样)?[？?。]?"
+)
+
+
 def _rules(q: str, ctx: dict) -> str:
     last = ctx.get("last")
     if ORDER_NO.search(q):
         return "order"
+    if not PRIVATE.search(q) and (LIVE.search(q) or (last == "web" and WEB_FOLLOWUP.fullmatch(q))):
+        return "web"
     if (
         last == "data"
         and re.search("按|维度|月呢|上月|分组|前一个|再往前|到账|申请数|改成|只看|合计", q)
@@ -181,7 +196,7 @@ def _rules(q: str, ctx: dict) -> str:
 
 def classify(q: str, ctx: dict) -> tuple[str, dict, str]:
     fallback = _rules(q, ctx)
-    if not settings.llm_api_key or fallback in {"order", "chitchat", "data"}:
+    if not settings.llm_api_key or fallback in {"order", "chitchat", "data", "web"}:
         return fallback, {}, ""
     # 高确定性的订单校验和统计口径由专用服务处理，禁止把订单号交给模型猜测。
     try:

@@ -34,6 +34,7 @@ def build_graph():
         "hotel": nodes.hotel,
         "data": nodes.data,
         "knowledge": nodes.knowledge,
+        "web": nodes.web,
         "chitchat": nodes.casual,
         "clarify": nodes.casual,
     }

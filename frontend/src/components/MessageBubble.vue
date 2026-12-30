@@ -53,19 +53,31 @@ defineEmits(['ask'])
         <ActionConfirm v-if="turn.action" :card="turn.action" inline />
         <ChartPanel v-if="turn.analysis" :data="turn.analysis" compact />
         <div v-if="turn.citations?.length" class="references">
-          <details v-for="cite in turn.citations" :key="cite.index">
-            <summary>
-              <span class="num">[{{ cite.index }}]</span> {{ cite.document_name }}
-              <span class="muted">v{{ cite.version }}</span>
-              <Icon name="down" :size="13" />
-            </summary>
-            <div class="source">
-              <div class="muted small">
-                {{ cite.source }} · {{ cite.heading_path }} · 第 {{ cite.line }} 行
+          <template v-for="cite in turn.citations" :key="cite.index">
+            <a
+              v-if="cite.url && /^https?:\/\//i.test(cite.url)"
+              class="web-source"
+              :href="cite.url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <strong>{{ cite.document_name }} ↗</strong>
+              <span>{{ cite.source }} {{ cite.published }}</span>
+            </a>
+            <details v-else>
+              <summary>
+                <span class="num">[{{ cite.index }}]</span> {{ cite.document_name }}
+                <span class="muted">v{{ cite.version }}</span>
+                <Icon name="down" :size="13" />
+              </summary>
+              <div class="source">
+                <div class="muted small">
+                  {{ cite.source }} · {{ cite.heading_path }} · 第 {{ cite.line }} 行
+                </div>
+                <p class="multitext">{{ cite.snippet }}</p>
               </div>
-              <p class="multitext">{{ cite.snippet }}</p>
-            </div>
-          </details>
+            </details>
+          </template>
         </div>
         <div class="suggestions actions" v-if="turn.suggestions">
           <el-button
@@ -145,6 +157,20 @@ defineEmits(['ask'])
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+.web-source {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--brand);
+  background: #e9f2ef;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.web-source:hover strong {
+  text-decoration: underline;
 }
 details[open] {
   flex: 1 0 100%;
