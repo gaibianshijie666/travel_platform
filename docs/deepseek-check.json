@@ -1,0 +1,83 @@
+[
+  {
+    "question": "你好",
+    "intent": "chitchat",
+    "first_token_ms": 506,
+    "elapsed_ms": 723,
+    "frames": 26,
+    "references": 0,
+    "model_calls": [
+      {
+        "model": "deepseek-flash",
+        "thinking": false,
+        "format": "text",
+        "stream": true,
+        "ok": true,
+        "response_model": "deepseek-flash",
+        "input_tokens": 35,
+        "output_tokens": 26,
+        "reasoning_tokens": 0,
+        "ms": 652
+      }
+    ],
+    "excerpt": "你好！我是行屿旅行助理，可以帮你搜索酒店、查询酒店资料，也可以模拟下单。请问有什么可以帮你？"
+  },
+  {
+    "question": "想在大理住一晚，每晚三百元以内",
+    "intent": "hotel",
+    "first_token_ms": 563,
+    "elapsed_ms": 572,
+    "frames": 4,
+    "references": 0,
+    "model_calls": [
+      {
+        "model": "deepseek-flash",
+        "thinking": false,
+        "format": "json",
+        "stream": false,
+        "ok": true,
+        "response_model": "deepseek-flash",
+        "input_tokens": 282,
+        "output_tokens": 32,
+        "reasoning_tokens": 0,
+        "ms": 550
+      }
+    ],
+    "excerpt": "大理，2026-12-31 入住，一间一晚，¥300 以内。找到 5 种房型，按酒店评分排列。"
+  },
+  {
+    "question": "大理洱海环湖怎么玩？",
+    "intent": "knowledge",
+    "first_token_ms": 1362,
+    "elapsed_ms": 1371,
+    "frames": 9,
+    "references": 3,
+    "model_calls": [
+      {
+        "model": "deepseek-flash",
+        "thinking": false,
+        "format": "json",
+        "stream": false,
+        "ok": true,
+        "response_model": "deepseek-flash",
+        "input_tokens": 280,
+        "output_tokens": 31,
+        "reasoning_tokens": 0,
+        "ms": 422
+      },
+      {
+        "model": "deepseek-flash",
+        "thinking": false,
+        "format": "json",
+        "stream": false,
+        "ok": true,
+        "response_model": "deepseek-flash",
+        "input_tokens": 539,
+        "output_tokens": 200,
+        "reasoning_tokens": 0,
+        "ms": 924
+      }
+    ],
+    "excerpt": "洱海周长约120公里，环湖是大理旅行核心体验。 [1]\n电动车租金约100-150元/天，续航约80公里，适合海西段短途。 [1]\n汽车租金约200-300元/天，一天可完整环湖。 [1]\n海西看田园与苍山，海东看湖景日落。 [1]"
+  }
+]

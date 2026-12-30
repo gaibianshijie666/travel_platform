@@ -1,0 +1,85 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import { state, can } from '../api/client.js'
+import Layout from '../views/Layout.vue'
+import Login from '../views/Login.vue'
+
+export const pages = [
+  {
+    path: 'chat/:sid?',
+    name: 'chat',
+    title: '旅行助理',
+    icon: 'chat',
+    component: () => import('../views/Chat.vue'),
+  },
+  {
+    path: 'hotels',
+    name: 'hotels',
+    title: '找酒店',
+    icon: 'hotel',
+    component: () => import('../views/Hotels.vue'),
+  },
+  {
+    path: 'orders',
+    name: 'orders',
+    title: '我的订单',
+    icon: 'orders',
+    component: () => import('../views/Orders.vue'),
+  },
+  {
+    path: 'stats',
+    name: 'stats',
+    title: '经营看板',
+    icon: 'trend',
+    permission: 'reports:read',
+    component: () => import('../views/Dashboard.vue'),
+  },
+  {
+    path: 'knowledge',
+    name: 'knowledge',
+    title: '知识库',
+    icon: 'knowledge',
+    permission: 'documents:write',
+    component: () => import('../views/Knowledge.vue'),
+  },
+  {
+    path: 'users',
+    name: 'users',
+    title: '账号权限',
+    icon: 'user',
+    permission: 'users:manage',
+    component: () => import('../views/Users.vue'),
+  },
+  {
+    path: 'audit',
+    name: 'audit',
+    title: '操作审计',
+    icon: 'audit',
+    permission: 'audit:read',
+    component: () => import('../views/Audit.vue'),
+  },
+]
+export const titleOf = (p) => (p?.name === 'orders' && can('orders:manage') ? '订单管理' : p?.title)
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: Login },
+    {
+      path: '/',
+      component: Layout,
+      children: pages.map((p) => ({ path: p.path, name: p.name, component: p.component, meta: { page: p } })),
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/chat' },
+  ],
+})
+router.beforeEach((to) => {
+  if (!state.user && to.name !== 'login') return '/login'
+  if (
+    state.user &&
+    (!to.name || to.name === 'login' || (to.meta.page?.permission && !can(to.meta.page.permission)))
+  )
+    return '/chat'
+})
+router.afterEach((to) => {
+  document.title = (titleOf(to.meta.page) || '登录') + ' · 行屿旅行'
+})
+export default router

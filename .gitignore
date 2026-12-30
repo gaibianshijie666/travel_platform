@@ -1,0 +1,25 @@
+# 本机账号、模型配置、演示数据
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.log
+backend/data/
+backend/.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.pyc
+node_modules/
+dist/
+.cache/
+test-results/
+playwright-report/
+.local/
+*.zip
+交付/
+.DS_Store
+.idea/
+.vscode/

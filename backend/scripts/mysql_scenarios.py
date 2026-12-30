@@ -1,0 +1,59 @@
+"""由 verify_mysql.py 在隔离子进程中调用。"""
+
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+def run() -> None:
+    if not os.environ.get("DATABASE_URL", "").startswith(
+        "mysql+pymysql://demo_rw:"
+    ) or "travel-isolated-" not in os.environ.get("DATA_DIR", ""):
+        raise SystemExit("Only run via verify_mysql.py")
+    from sqlalchemy import func, select, text
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.core.common import today
+    from app.core.db import SessionLocal, reporting
+    from app.engines.biz import engine, service
+    from app.engines.nl2sql.engine import GROUPS, METRICS, Plan, execute, overview
+    from app.engines.rag.engine import publish
+    from app.engines.rag.retriever import retrieve
+    from app.models import AuditLog, OrderRefund, User
+
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.username == "operator"))
+        guest = db.scalar(select(User).where(User.username == "traveler"))
+        order = service.require_order(db, guest, order_no="XY1001")
+        assert service.list_orders(db, guest)["total"] == 5
+        assert retrieve(db, "大理洱海", city="大理")[0]
+    for key in METRICS:
+        values = []
+        for group in GROUPS:
+            plan = Plan(metric=key, group=group, start=today().replace(day=1), end=today())
+            values.append(execute(user, plan)["total"])
+        assert len(set(values)) == 1
+    assert overview(user, plan.model_copy(update={"hotel_id": order.hotel_id}))["analysis"]["total"] >= 150
+    try:
+        with reporting() as db:
+            db.execute(text("SELECT id FROM chat_session LIMIT 0"))
+    except SQLAlchemyError:
+        print("Non-reporting table access denied as expected", flush=True)
+    else:
+        raise AssertionError("Unexpected read access")
+    action = engine.prepare(guest.id, "cancel_order", order_id=order.id)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        replies = list(pool.map(lambda _: engine.confirm(guest.id, action["action_id"], "confirm"), range(6)))
+    assert sum(not r.get("replayed") for r in replies) == 1
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(OrderRefund.id)).where(OrderRefund.order_id == order.id)) == 1
+        assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "action.replay")) == 5
+    publish()
+    print("MySQL passed: 40 reports, scopes, concurrent confirmation, audit, RAG rebuild.", flush=True)
+
+
+if __name__ == "__main__":
+    run()

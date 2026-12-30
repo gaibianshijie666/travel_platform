@@ -1,0 +1,220 @@
+{
+  "retrieval": [
+    [
+      "普通房能免费取消吗？",
+      "大理",
+      "standard",
+      "普通房退订规则 / 退订条款"
+    ],
+    [
+      "今晚临时有事不住了，普通房会扣费吗？",
+      "大理",
+      "standard",
+      "普通房退订规则 / 退订条款"
+    ],
+    [
+      "普通房最晚几点退订？",
+      "大理",
+      "standard",
+      "普通房退订规则 / 退订条款"
+    ],
+    [
+      "没法去了，普通房可退钱吗",
+      "大理",
+      "standard",
+      "普通房退订规则 / 退订条款"
+    ],
+    [
+      "特价房退订政策是什么？",
+      "大理",
+      "special",
+      "特价房退订规则 / 退订条款"
+    ],
+    [
+      "特价房不住了能拿回房钱吗？",
+      "大理",
+      "special",
+      "特价房退订规则 / 退订条款"
+    ],
+    [
+      "打折房能免费取消吗？",
+      "大理",
+      "special",
+      "特价房退订规则 / 退订条款"
+    ],
+    [
+      "便宜房临时有事不住了能退款吗？",
+      "大理",
+      "special",
+      "特价房退订规则 / 退订条款"
+    ],
+    [
+      "环洱海怎么玩？",
+      "大理",
+      "",
+      "大理景点攻略 / 洱海环湖"
+    ],
+    [
+      "喜洲粑粑在哪里吃",
+      "大理",
+      "",
+      "大理美食攻略 / 小吃与甜品"
+    ],
+    [
+      "成都看大熊猫去哪里",
+      "成都",
+      "",
+      "成都景点攻略 / 大熊猫繁育研究基地"
+    ],
+    [
+      "成都不吃辣有什么美食",
+      "成都",
+      "",
+      "成都美食攻略 / 不辣选择与建议"
+    ],
+    [
+      "西安兵马俑游览",
+      "西安",
+      "",
+      "西安景点攻略 / 兵马俑"
+    ],
+    [
+      "回民街有什么吃的",
+      "西安",
+      "",
+      "西安美食攻略 / 回民街与永兴坊"
+    ],
+    [
+      "三亚蜈支洲岛",
+      "三亚",
+      "",
+      "三亚景点攻略 / 蜈支洲岛"
+    ],
+    [
+      "三亚去哪儿吃海鲜",
+      "三亚",
+      "",
+      "三亚美食攻略 / 第一市场海鲜加工"
+    ],
+    [
+      "丽江玉龙雪山",
+      "丽江",
+      "",
+      "丽江景点攻略 / 玉龙雪山"
+    ],
+    [
+      "酒店最早几点入住",
+      "",
+      "",
+      "入住与退房说明 / 入住与退房时间"
+    ],
+    [
+      "小孩入住能不能加床？",
+      "",
+      "",
+      "儿童入住与加床 / 婴儿床与加床"
+    ],
+    [
+      "到店早了可以存包吗",
+      "",
+      "",
+      "旅行常见问题 / 行李寄存"
+    ],
+    [
+      "退款进度在哪里查看",
+      "",
+      "",
+      "酒店退款说明 / 退款进度"
+    ],
+    [
+      "取消订单与单独申请退款的区别",
+      "",
+      "",
+      "酒店退款说明 / 取消与退款的区别"
+    ]
+  ],
+  "claims": [
+    [
+      "普通房什么时候可以免费取消",
+      "standard",
+      "入住前一天北京时间 18:00 前可免费取消"
+    ],
+    [
+      "普通房取消能退多少",
+      "standard",
+      "退回剩余已付金额"
+    ],
+    [
+      "普通房可退条款适用哪些人",
+      "standard",
+      "特价房除外"
+    ],
+    [
+      "普通房退订超过截止时间怎么办",
+      "standard",
+      "需人工核对首晚房费"
+    ],
+    [
+      "特价房能否取消",
+      "special",
+      "一经预订不可取消"
+    ],
+    [
+      "特价房退款政策是什么",
+      "special",
+      "不适用普通房免费取消条款"
+    ],
+    [
+      "特价房不住了会怎样",
+      "special",
+      "未入住收取全额房费"
+    ],
+    [
+      "特价房取消退多少钱",
+      "special",
+      "自助可退金额为 0 元"
+    ]
+  ],
+  "reports": [
+    [
+      "本月订单量",
+      "SELECT COUNT(*) FROM travel_order WHERE created_at >= '2026-12-01' AND created_at < '2026-12-29'"
+    ],
+    [
+      "本月支付营收",
+      "SELECT SUM(amount) FROM travel_order WHERE paid_at >= '2026-12-01' AND paid_at < '2026-12-29'"
+    ],
+    [
+      "大理本月用户数",
+      "SELECT COUNT(DISTINCT app_user_id) FROM travel_order WHERE city='大理' AND created_at >= '2026-12-01' AND created_at < '2026-12-29'"
+    ],
+    [
+      "上月成交酒店数",
+      "SELECT COUNT(DISTINCT hotel_id) FROM travel_order WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'"
+    ],
+    [
+      "上月退款申请数",
+      "SELECT COUNT(*) FROM order_refund WHERE applied_at >= '2026-11-01' AND applied_at < '2026-12-01'"
+    ],
+    [
+      "上月申请退款金额",
+      "SELECT SUM(amount) FROM order_refund WHERE applied_at >= '2026-11-01' AND applied_at < '2026-12-01'"
+    ],
+    [
+      "本月退款到账金额",
+      "SELECT SUM(amount) FROM order_refund WHERE status='refunded' AND processed_at >= '2026-12-01' AND processed_at < '2026-12-29'"
+    ],
+    [
+      "本月退款订单数",
+      "SELECT COUNT(DISTINCT order_id) FROM order_refund WHERE status='refunded' AND processed_at >= '2026-12-01' AND processed_at < '2026-12-29'"
+    ],
+    [
+      "上月大理听澜小筑的申请退款金额",
+      "SELECT SUM(r.amount) FROM order_refund r JOIN travel_order o ON r.order_id=o.id JOIN hotel h ON o.hotel_id=h.id WHERE o.city='大理' AND h.name='听澜小筑' AND r.applied_at >= '2026-11-01' AND r.applied_at < '2026-12-01'"
+    ],
+    [
+      "本月大理听澜小筑的到账金额",
+      "SELECT SUM(r.amount) FROM order_refund r JOIN travel_order o ON r.order_id=o.id JOIN hotel h ON o.hotel_id=h.id WHERE o.city='大理' AND h.name='听澜小筑' AND r.status='refunded' AND r.processed_at >= '2026-12-01' AND r.processed_at < '2026-12-29'"
+    ]
+  ]
+}

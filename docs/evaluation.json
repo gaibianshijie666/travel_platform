@@ -1,0 +1,863 @@
+{
+  "frozen_time": "2026-12-28 12:00:00 +08:00",
+  "seed": 921,
+  "model": "no language model",
+  "embedding": "zh-features-v1",
+  "vector_store": "ChromaDB",
+  "rrf_k": 60,
+  "query_sha256": "512933d48047194b11e974a9d090d6af9d0ca363d54db64435cc23ec80b89931",
+  "retrieval": [
+    {
+      "question": "普通房能免费取消吗？",
+      "city": "大理",
+      "room": "standard",
+      "target": "普通房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "今晚临时有事不住了，普通房会扣费吗？",
+      "city": "大理",
+      "room": "standard",
+      "target": "普通房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "普通房最晚几点退订？",
+      "city": "大理",
+      "room": "standard",
+      "target": "普通房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "普通房退订规则 / 补充说明",
+          "普通房退订规则 / 退订条款",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "没法去了，普通房可退钱吗",
+      "city": "大理",
+      "room": "standard",
+      "target": "普通房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "酒店退款说明 / 先看房型",
+          "普通房退订规则 / 补充说明",
+          "普通房退订规则 / 退订条款"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "酒店退款说明 / 先看房型",
+          "普通房退订规则 / 退订条款",
+          "普通房退订规则 / 补充说明"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "特价房退订政策是什么？",
+      "city": "大理",
+      "room": "special",
+      "target": "特价房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "特价房退订规则 / 补充说明",
+          "特价房退订规则 / 退订条款",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "特价房不住了能拿回房钱吗？",
+      "city": "大理",
+      "room": "special",
+      "target": "特价房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "打折房能免费取消吗？",
+      "city": "大理",
+      "room": "special",
+      "target": "特价房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "特价房退订规则 / 退订条款",
+          "酒店预订说明 / 选择房间"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "特价房退订规则 / 补充说明",
+          "酒店预订说明 / 行程变化"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店预订说明 / 选择房间"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "便宜房临时有事不住了能退款吗？",
+      "city": "大理",
+      "room": "special",
+      "target": "特价房退订规则 / 退订条款",
+      "keyword": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 退款进度",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": false
+      },
+      "vector": {
+        "top3": [
+          "特价房退订规则 / 退订条款",
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "特价房退订规则 / 退订条款",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "环洱海怎么玩？",
+      "city": "大理",
+      "room": "",
+      "target": "大理景点攻略 / 洱海环湖",
+      "keyword": {
+        "top3": [
+          "大理景点攻略 / 洱海环湖",
+          "大理美食攻略 / 白族特色",
+          "大理美食攻略 / 用餐建议"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "大理景点攻略 / 洱海环湖"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "大理景点攻略 / 洱海环湖",
+          "大理美食攻略 / 白族特色",
+          "大理美食攻略 / 用餐建议"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "喜洲粑粑在哪里吃",
+      "city": "大理",
+      "room": "",
+      "target": "大理美食攻略 / 小吃与甜品",
+      "keyword": {
+        "top3": [
+          "大理老人适游四日线路 / 第三至四天：喜洲与海东",
+          "大理美食攻略 / 小吃与甜品"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "大理老人适游四日线路 / 第三至四天：喜洲与海东",
+          "大理美食攻略 / 小吃与甜品"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "大理老人适游四日线路 / 第三至四天：喜洲与海东",
+          "大理美食攻略 / 小吃与甜品"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "成都看大熊猫去哪里",
+      "city": "成都",
+      "room": "",
+      "target": "成都景点攻略 / 大熊猫繁育研究基地",
+      "keyword": {
+        "top3": [
+          "成都景点攻略 / 大熊猫繁育研究基地",
+          "成都亲子两日游线路 / 第一天：熊猫基地加科技馆",
+          "成都景点攻略 / 宽窄巷子与人民公园"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "成都景点攻略 / 大熊猫繁育研究基地",
+          "成都亲子两日游线路 / 第一天：熊猫基地加科技馆",
+          "成都景点攻略 / 宽窄巷子与人民公园"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "成都景点攻略 / 大熊猫繁育研究基地",
+          "成都亲子两日游线路 / 第一天：熊猫基地加科技馆",
+          "成都景点攻略 / 宽窄巷子与人民公园"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "成都不吃辣有什么美食",
+      "city": "成都",
+      "room": "",
+      "target": "成都美食攻略 / 不辣选择与建议",
+      "keyword": {
+        "top3": [
+          "成都美食攻略 / 不辣选择与建议",
+          "成都美食攻略 / 火锅与串串",
+          "成都美食攻略 / 小吃与甜品"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "成都美食攻略 / 不辣选择与建议",
+          "成都美食攻略 / 火锅与串串",
+          "儿童入住与加床 / 婴儿床与加床"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "成都美食攻略 / 不辣选择与建议",
+          "成都美食攻略 / 火锅与串串",
+          "成都美食攻略 / 小吃与甜品"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "西安兵马俑游览",
+      "city": "西安",
+      "room": "",
+      "target": "西安景点攻略 / 兵马俑",
+      "keyword": {
+        "top3": [
+          "西安景点攻略 / 兵马俑",
+          "西安亲子三日游线路 / 第一天：兵马俑",
+          "西安亲子三日游线路 / 第三天：航天与自然"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "西安亲子三日游线路 / 第一天：兵马俑",
+          "西安景点攻略 / 兵马俑",
+          "西安亲子三日游线路 / 第三天：航天与自然"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "西安景点攻略 / 兵马俑",
+          "西安亲子三日游线路 / 第一天：兵马俑",
+          "西安亲子三日游线路 / 第三天：航天与自然"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "回民街有什么吃的",
+      "city": "西安",
+      "room": "",
+      "target": "西安美食攻略 / 回民街与永兴坊",
+      "keyword": {
+        "top3": [
+          "西安美食攻略 / 回民街与永兴坊",
+          "西安亲子三日游线路 / 第二天：城墙与碑林",
+          "西安美食攻略 / 本地人推荐"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "儿童入住与加床 / 婴儿床与加床",
+          "儿童入住与加床 / 儿童入住",
+          "西安美食攻略 / 回民街与永兴坊"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "西安美食攻略 / 回民街与永兴坊",
+          "西安亲子三日游线路 / 第二天：城墙与碑林",
+          "儿童入住与加床 / 婴儿床与加床"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "三亚蜈支洲岛",
+      "city": "三亚",
+      "room": "",
+      "target": "三亚景点攻略 / 蜈支洲岛",
+      "keyword": {
+        "top3": [
+          "三亚景点攻略 / 蜈支洲岛",
+          "三亚亲子三日游线路 / 第二天：蜈支洲岛",
+          "三亚美食攻略 / 第一市场海鲜加工"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "三亚景点攻略 / 蜈支洲岛",
+          "三亚亲子三日游线路 / 第二天：蜈支洲岛",
+          "三亚亲子三日游线路 / 行程总览"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "三亚景点攻略 / 蜈支洲岛",
+          "三亚亲子三日游线路 / 第二天：蜈支洲岛",
+          "三亚亲子三日游线路 / 行程总览"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "三亚去哪儿吃海鲜",
+      "city": "三亚",
+      "room": "",
+      "target": "三亚美食攻略 / 第一市场海鲜加工",
+      "keyword": {
+        "top3": [
+          "三亚美食攻略 / 第一市场海鲜加工",
+          "三亚景点攻略 / 蜈支洲岛",
+          "三亚美食攻略 / 避坑提示"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "三亚美食攻略 / 第一市场海鲜加工",
+          "三亚亲子三日游线路 / 第三天：南山与免税城",
+          "三亚亲子三日游线路 / 行程总览"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "三亚美食攻略 / 第一市场海鲜加工",
+          "三亚亲子三日游线路 / 行程总览",
+          "三亚美食攻略 / 避坑提示"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "丽江玉龙雪山",
+      "city": "丽江",
+      "room": "",
+      "target": "丽江景点攻略 / 玉龙雪山",
+      "keyword": {
+        "top3": [
+          "丽江景点攻略 / 玉龙雪山",
+          "丽江景点攻略 / 丽江古城",
+          "丽江景点攻略 / 泸沽湖与束河"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "丽江景点攻略 / 玉龙雪山",
+          "丽江景点攻略 / 泸沽湖与束河",
+          "丽江景点攻略 / 丽江古城"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "丽江景点攻略 / 玉龙雪山",
+          "丽江景点攻略 / 丽江古城",
+          "丽江景点攻略 / 泸沽湖与束河"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "酒店最早几点入住",
+      "city": "",
+      "room": "",
+      "target": "入住与退房说明 / 入住与退房时间",
+      "keyword": {
+        "top3": [
+          "入住与退房说明 / 入住与退房时间",
+          "入住与退房说明 / 入住材料",
+          "儿童入住与加床 / 儿童入住"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "入住与退房说明 / 入住材料",
+          "入住与退房说明 / 入住与退房时间",
+          "酒店预订说明 / 查看订单"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "入住与退房说明 / 入住与退房时间",
+          "入住与退房说明 / 入住材料",
+          "儿童入住与加床 / 儿童入住"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "小孩入住能不能加床？",
+      "city": "",
+      "room": "",
+      "target": "儿童入住与加床 / 婴儿床与加床",
+      "keyword": {
+        "top3": [
+          "儿童入住与加床 / 儿童入住",
+          "儿童入住与加床 / 婴儿床与加床",
+          "入住与退房说明 / 入住与退房时间"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "儿童入住与加床 / 儿童入住",
+          "儿童入住与加床 / 婴儿床与加床",
+          "入住与退房说明 / 入住材料"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "儿童入住与加床 / 儿童入住",
+          "儿童入住与加床 / 婴儿床与加床",
+          "入住与退房说明 / 入住与退房时间"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "到店早了可以存包吗",
+      "city": "",
+      "room": "",
+      "target": "旅行常见问题 / 行李寄存",
+      "keyword": {
+        "top3": [
+          "入住与退房说明 / 入住与退房时间",
+          "成都美食攻略 / 火锅与串串"
+        ],
+        "hit": false
+      },
+      "vector": {
+        "top3": [
+          "旅行常见问题 / 行李寄存",
+          "入住与退房说明 / 入住与退房时间"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "入住与退房说明 / 入住与退房时间",
+          "旅行常见问题 / 行李寄存",
+          "成都美食攻略 / 火锅与串串"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "退款进度在哪里查看",
+      "city": "",
+      "room": "",
+      "target": "酒店退款说明 / 退款进度",
+      "keyword": {
+        "top3": [
+          "酒店退款说明 / 退款进度",
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "酒店退款说明 / 退款进度",
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "酒店退款说明 / 退款进度",
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "question": "取消订单与单独申请退款的区别",
+      "city": "",
+      "room": "",
+      "target": "酒店退款说明 / 取消与退款的区别",
+      "keyword": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 退款进度",
+          "酒店退款说明 / 先看房型"
+        ],
+        "hit": true
+      },
+      "vector": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 退款进度",
+          "酒店预订说明 / 查看订单"
+        ],
+        "hit": true
+      },
+      "hybrid": {
+        "top3": [
+          "酒店退款说明 / 取消与退款的区别",
+          "酒店退款说明 / 退款进度",
+          "酒店预订说明 / 查看订单"
+        ],
+        "hit": true
+      }
+    }
+  ],
+  "claims": [
+    {
+      "question": "普通房什么时候可以免费取消",
+      "phrase": "入住前一天北京时间 18:00 前可免费取消",
+      "supported": true,
+      "citation": "普通房退订规则 / 退订条款"
+    },
+    {
+      "question": "普通房取消能退多少",
+      "phrase": "退回剩余已付金额",
+      "supported": true,
+      "citation": "普通房退订规则 / 退订条款"
+    },
+    {
+      "question": "普通房可退条款适用哪些人",
+      "phrase": "特价房除外",
+      "supported": true,
+      "citation": "普通房退订规则 / 退订条款"
+    },
+    {
+      "question": "普通房退订超过截止时间怎么办",
+      "phrase": "需人工核对首晚房费",
+      "supported": true,
+      "citation": "普通房退订规则 / 退订条款"
+    },
+    {
+      "question": "特价房能否取消",
+      "phrase": "一经预订不可取消",
+      "supported": true,
+      "citation": "特价房退订规则 / 退订条款"
+    },
+    {
+      "question": "特价房退款政策是什么",
+      "phrase": "不适用普通房免费取消条款",
+      "supported": true,
+      "citation": "特价房退订规则 / 退订条款"
+    },
+    {
+      "question": "特价房不住了会怎样",
+      "phrase": "未入住收取全额房费",
+      "supported": true,
+      "citation": "特价房退订规则 / 退订条款"
+    },
+    {
+      "question": "特价房取消退多少钱",
+      "phrase": "自助可退金额为 0 元",
+      "supported": true,
+      "citation": "特价房退订规则 / 退订条款"
+    }
+  ],
+  "reports": [
+    {
+      "question": "本月订单量",
+      "expected": 143,
+      "actual": 143,
+      "sql": "SELECT count(travel_order.id) AS value \nFROM travel_order \nWHERE travel_order.created_at >= '2026-12-01' AND travel_order.created_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "本月支付营收",
+      "expected": 49934,
+      "actual": 49934.0,
+      "sql": "SELECT sum(travel_order.amount) AS value \nFROM travel_order \nWHERE travel_order.paid_at >= '2026-12-01' AND travel_order.paid_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "大理本月用户数",
+      "expected": 31,
+      "actual": 31,
+      "sql": "SELECT count(DISTINCT travel_order.app_user_id) AS value \nFROM travel_order \nWHERE travel_order.city = '大理' AND travel_order.created_at >= '2026-12-01' AND travel_order.created_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "上月成交酒店数",
+      "expected": 12,
+      "actual": 12,
+      "sql": "SELECT count(DISTINCT travel_order.hotel_id) AS value \nFROM travel_order \nWHERE travel_order.created_at >= '2026-11-01' AND travel_order.created_at < '2026-12-01'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "上月退款申请数",
+      "expected": 20,
+      "actual": 20,
+      "sql": "SELECT count(order_refund.order_id) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE order_refund.applied_at >= '2026-11-01' AND order_refund.applied_at < '2026-12-01'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "上月申请退款金额",
+      "expected": 6074,
+      "actual": 6074.0,
+      "sql": "SELECT sum(order_refund.amount) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE order_refund.applied_at >= '2026-11-01' AND order_refund.applied_at < '2026-12-01'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "本月退款到账金额",
+      "expected": 6012,
+      "actual": 6012.0,
+      "sql": "SELECT sum(order_refund.amount) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE order_refund.status = 'refunded' AND order_refund.processed_at >= '2026-12-01' AND order_refund.processed_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "本月退款订单数",
+      "expected": 20,
+      "actual": 20,
+      "sql": "SELECT count(DISTINCT order_refund.order_id) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE order_refund.status = 'refunded' AND order_refund.processed_at >= '2026-12-01' AND order_refund.processed_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "上月大理听澜小筑的申请退款金额",
+      "expected": 150,
+      "actual": 150.0,
+      "sql": "SELECT sum(order_refund.amount) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE travel_order.city = '大理' AND travel_order.hotel_id = 1 AND order_refund.applied_at >= '2026-11-01' AND order_refund.applied_at < '2026-12-01'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    },
+    {
+      "question": "本月大理听澜小筑的到账金额",
+      "expected": 886,
+      "actual": 886.0,
+      "sql": "SELECT sum(order_refund.amount) AS value \nFROM travel_order JOIN order_refund ON order_refund.order_id = travel_order.id \nWHERE order_refund.status = 'refunded' AND travel_order.city = '大理' AND travel_order.hotel_id = 1 AND order_refund.processed_at >= '2026-12-01' AND order_refund.processed_at < '2026-12-29'\n LIMIT 200 OFFSET 0",
+      "correct": true
+    }
+  ],
+  "confirmations": [
+    {
+      "case": "normal",
+      "status": "cancelled",
+      "result": "succeeded",
+      "refunds": 1,
+      "events": [
+        "action.create",
+        "action.confirm"
+      ]
+    },
+    {
+      "case": "status_changed",
+      "status": "completed",
+      "result": "invalidated",
+      "refunds": 0,
+      "events": [
+        "action.create",
+        "action.invalidated"
+      ]
+    },
+    {
+      "case": "duplicate",
+      "status": "cancelled",
+      "result": "succeeded",
+      "refunds": 1,
+      "events": [
+        "action.create",
+        "action.confirm",
+        "action.replay"
+      ]
+    },
+    {
+      "case": "rejected",
+      "status": "paid",
+      "result": "rejected",
+      "refunds": 0,
+      "events": [
+        "action.create",
+        "action.rejected"
+      ]
+    },
+    {
+      "case": "unauthorized",
+      "status": "paid",
+      "result": "denied",
+      "refunds": 0,
+      "events": [
+        "action.create"
+      ]
+    }
+  ],
+  "documents": 20,
+  "chunks": 60,
+  "orders": 648,
+  "documents_sha256": "edad72b7d1ded80a75d95ebd02c82aa146a90745b1e98d9eb11e7c81f61d7c07",
+  "followup": {
+    "matches": true,
+    "sum": 6012.0,
+    "total": 6012.0,
+    "hotel_rows": 9,
+    "plan": {
+      "metric": "refunded",
+      "group": "hotel",
+      "start": "2026-12-01",
+      "end": "2026-12-28",
+      "city": "",
+      "hotel_id": null
+    }
+  },
+  "top3_hits": {
+    "keyword": 20,
+    "vector": 22,
+    "hybrid": 22
+  },
+  "supported": 8,
+  "correct": 10
+}

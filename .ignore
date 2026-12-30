@@ -1,0 +1,11 @@
+.local/
+backend/data/
+backend/.venv/
+node_modules/
+dist/
+**/__pycache__/
+.env
+.env.*
+test-results/
+*.zip
+*.log

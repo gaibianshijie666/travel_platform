@@ -1,0 +1,208 @@
+"""自然语言路由只提出意图建议，不决定身份、订单归属和执行权限。"""
+
+import json
+import re
+from datetime import date, timedelta
+
+from sqlalchemy import select
+
+from app.config import settings
+from app.core import llm
+from app.core.common import BusinessError, redact, today
+from app.core.db import SessionLocal
+from app.engines.nl2sql.generator import PATTERN
+from app.models import Hotel
+
+ORDER_NO = re.compile(r"(?<![a-zA-Z0-9])(?:XY|YL)\d{4,24}(?!\d)", re.I)
+CHOICE = re.compile(r"第([一二三四五六七八九十1-9])(?:个|家|条|笔|间|种|张)")
+PRICE = re.compile(
+    r"(?:预算|不超(?:过)?|最高|最多|上限|低于|控制在|[¥￥])\s*(\d+(?:\.\d{1,2})?)(?![\d年月日-])|(\d+(?:\.\d{1,2})?)\s*(?:块|元|以内|以下|之内|/晚)"
+)
+BOOK = re.compile(r"帮我订|预订第|预定第|就订|想订第|订下第|订这间|订一间")
+POLICY = re.compile(
+    r"能.{0,3}退|能.{0,3}取消|可以.{0,3}退|可以取消|怎么退|能否|是否|费用|多少|规则|政策|条款|可退|免费|扣|不住|不去|[?？吗]|如何|试算|如果|想知道|截止|条件|退改"
+)
+REFUND = re.compile(
+    r"(?:申请|帮我|我要|需要|给我|发起|想|办理|请|准备|要求|提交).{0,8}(?:退钱|退款|退回|退\d)|^退款|^退钱|退还"
+)
+CANCEL = re.compile(
+    r"取消(?:我的|这笔|这个|该|一下)?(?:订单|预订|预定|房间)|退订|帮我取消|我要取消|^取消|取消$|想取消"
+)
+INTENT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "intent": {"type": "string", "enum": ["knowledge", "data", "order", "hotel", "chitchat", "clarify"]},
+        "confidence": {"type": "number"},
+        "city": {"type": "string"},
+        "max_price": {"type": ["number", "null"]},
+        "free_cancel": {"type": ["boolean", "null"]},
+        "day": {"type": "string"},
+    },
+    "required": ["intent", "confidence"],
+}
+
+
+def choices(q: str) -> int | None:
+    match = CHOICE.search(q)
+    if match:
+        return int(match[1]) - 1 if match[1].isdigit() else "一二三四五六七八九十".index(match[1])
+    return None
+
+
+def catalog(q: str, prior_city: str = "") -> tuple[str, int | None]:
+    with SessionLocal() as db:
+        hotels = list(db.scalars(select(Hotel)))
+    cities = list(dict.fromkeys(h.city for h in hotels if h.city in q))
+    if len(cities) > 1:
+        raise BusinessError("请先选定一个目的地，我会按同一城市筛选。")
+    city = cities[0] if cities else prior_city
+    named = [h for h in hotels if h.name in q]
+    if named:
+        matches = [h for h in named if not city or h.city == city]
+        if len(matches) != 1:
+            raise BusinessError("有同名酒店，请补充城市和酒店名称，例如“大理听澜小筑”。")
+        return matches[0].city, matches[0].id
+    if any(
+        c in q
+        for c in (
+            "北京",
+            "上海",
+            "广州",
+            "深圳",
+            "杭州",
+            "南京",
+            "郑州",
+            "重庆",
+            "厦门",
+            "青岛",
+            "苏州",
+            "昆明",
+            "武汉",
+        )
+        if c not in {h.city for h in hotels}
+    ):
+        raise BusinessError(
+            "该城市还没有演示数据。可查" + "、".join(dict.fromkeys(h.city for h in hotels)) + "。"
+        )
+    return city, None
+
+
+def checkin(q: str) -> date | None:
+    day = today()
+    try:
+        if m := re.search(r"(?:(20\d{2})[-/年])?(\d{1,2})[-/月](\d{1,2})[号日]?", q):
+            chosen = date(int(m[1] or day.year), int(m[2]), int(m[3]))
+            return chosen.replace(year=day.year + 1) if not m[1] and chosen < day else chosen
+        if m := re.search(r"(下周|下星期|本周|这周|周|星期)([一二三四五六日天末])", q):
+            n = min("一二三四五六日天".find(m[2]), 6) if m[2] != "末" else 5
+            delta = n - day.weekday()
+            return day + timedelta(days=delta + (7 if m[1].startswith("下") or delta < 0 else 0))
+        for token, n in [("大后天", 3), ("后天", 2), ("明天", 1), ("明晚", 1), ("今天", 0), ("今晚", 0)]:
+            if token in q:
+                return day + timedelta(days=n)
+        if m := re.search(r"([一二三四五六七八九十]|\d{1,3})天后", q):
+            days = int(m[1]) if m[1].isdigit() else "一二三四五六七八九十".index(m[1]) + 1
+            return day + timedelta(days=days)
+    except ValueError as exc:
+        raise BusinessError("入住日期无效，请用年、月、日说明日期。") from exc
+    return None
+
+
+def _model(q: str, context: dict) -> dict:
+    safe = {key: context.get(key) for key in ("last", "hotel_filters", "city")}
+    messages = [
+        {
+            "role": "system",
+            "content": "你是旅行平台意图分类器。"
+            "城市攻略和政策咨询为 knowledge，经营指标统计为 data，具体订单咨询或退款为 order，"
+            "查找或预订酒店为 hotel，寒暄为 chitchat，不能确定为 clarify。"
+            f"今天 {today()}。只提取本句明确提供的酒店筛选条件，日期用 YYYY-MM-DD，缺失值留空。"
+            "不执行变更。只输出 JSON，含 intent、confidence(0-1)、city、day、max_price 和 free_cancel。",
+        },
+        {"role": "user", "content": json.dumps({"context": safe, "question": redact(q)}, ensure_ascii=False)},
+    ]
+    value = json.loads(llm.chat(messages, json_schema=INTENT_SCHEMA, temperature=0))
+    if value["intent"] not in INTENT_SCHEMA["properties"]["intent"]["enum"]:
+        raise ValueError("Unknown intent")
+    if not 0.60 <= float(value["confidence"]) <= 1:
+        return {"intent": "clarify"}
+    return value
+
+
+def _rules(q: str, ctx: dict) -> str:
+    last = ctx.get("last")
+    if ORDER_NO.search(q):
+        return "order"
+    if (
+        last == "data"
+        and re.search("按|维度|月呢|上月|分组|前一个|再往前|到账|申请数|改成|只看|合计", q)
+        and not re.search("我的|这笔|帮我|攻略|怎么|能否|酒店预订", q)
+    ):
+        return "data"
+    if PATTERN.search(q) and not re.search("我的|这笔|这家|退多少|能退|能否|申请退款|帮我退款", q):
+        return "data"
+    if re.search("订单|退款进度|退款状态|我的预订|查预订|查行程|我的行程", q) and not re.search(
+        "规则|政策|如何|怎么|流程|攻略", q
+    ):
+        return "order"
+    if re.search("景点|攻略|路线|游玩|美食|好玩|吃什么|玩法|打卡|入住时间|退房时间|寄存|几天游", q):
+        return "knowledge"
+    if (
+        last != "order"
+        and re.search("还能|能否|可以|能不能|吗|[？?]", q)
+        and re.search("免费取消|免费退|能退", q)
+    ):
+        return "knowledge"
+    if last == "hotel" and (
+        choices(q) is not None
+        or re.search("预算|换|改|只要|只看|便宜|以内|以下|可退|能退|不限|免费取消|入住|明天|后天|下周|星级", q)
+    ):
+        return "hotel"
+    if last == "order" and (choices(q) is not None or re.search("这笔|上一笔|退|取消|改期|办理|查它|进度", q)):
+        return "order"
+    if re.search("找|搜|推荐|订|预算|以内|元以下|想住|住宿|住哪|有哪些酒店|查酒店|有房", q) and not re.search(
+        "退订|取消|规[则定]|政策|怎么|流程", q
+    ):
+        return "hotel"
+    if re.search(
+        "政策|规则|费用|条款|证件|加床|儿童|发票|退改|怎么|如何|能否|可以|几[点时]|可退|特价房|普通房", q
+    ):
+        return "knowledge"
+    if REFUND.search(q) or CANCEL.search(q):
+        return "order"
+    if re.match("^(你好|嗨|您好|hi|hello|你是谁|谢谢|能做什么|你能做什么)[呀啊好哦！!?？。 ]*$", q, re.I):
+        return "chitchat"
+    if last == "hotel" and len(q) <= 12:
+        return "hotel"
+    if last == "knowledge" or re.search("玩|游|大理|成都|西安|三亚|丽江|穿衣|行李", q):
+        return "knowledge"
+    return "clarify"
+
+
+def classify(q: str, ctx: dict) -> tuple[str, dict, str]:
+    fallback = _rules(q, ctx)
+    if not settings.llm_api_key or fallback in {"order", "chitchat", "data"}:
+        return fallback, {}, ""
+    # 高确定性的订单校验和统计口径由专用服务处理，禁止把订单号交给模型猜测。
+    try:
+        parsed = _model(q, ctx)
+    except (ValueError, KeyError, TypeError, llm.LLMError):
+        return fallback, {}, "模型暂不可用，本轮按规则处理。"
+    if fallback == "hotel" and (ctx.get("last") == "hotel" or PRICE.search(q)):
+        return "hotel", parsed, ""
+    if fallback == "knowledge" and (ctx.get("last") == "knowledge" or POLICY.search(q)):
+        return "knowledge", parsed, ""
+    if parsed["intent"] == "order" and not re.search("订单|预订|订房|退款|取消", q):
+        return "clarify", {}, ""
+    return parsed["intent"], parsed, ""
+
+
+def change_kind(q: str) -> str:
+    # 只给明确指令展示确认卡，否定、假设和询价永远只读。
+    if POLICY.search(q) or re.search("不要|别|不想|不需要|不办理|不用|先不|撤销|撤回|取消退款|取消申请", q):
+        return ""
+    if CANCEL.search(q):
+        return "cancel_order"
+    if REFUND.search(q):
+        return "apply_refund"
+    return ""

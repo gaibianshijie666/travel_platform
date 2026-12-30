@@ -1,0 +1,252 @@
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { state, request, params, can, dayAfter, yuan, prepareAction, changing } from '../api/client.js'
+const filters = reactive({
+  city: state.user.scope_city || '大理',
+  day: dayAfter(5),
+  max_price: '',
+  free_cancel: false,
+  keyword: '',
+  star_level: 0,
+})
+const busy = ref(false),
+  error = ref(''),
+  rooms = ref([]),
+  searched = ref({})
+const cities = computed(() => [...new Set(state.destinations.map((d) => d.city))])
+const groups = computed(() => {
+  const list = new Map()
+  for (const room of rooms.value) {
+    if (!list.has(room.hotel_id)) list.set(room.hotel_id, { ...room, options: [] })
+    list.get(room.hotel_id).options.push(room)
+  }
+  return [...list.values()]
+})
+function disabledDate(value) {
+  const today = new Date(state.mode.today + 'T00:00:00')
+  return value < today || value > new Date(dayAfter(365) + 'T23:59:59')
+}
+let attempt = 0
+async function search() {
+  const token = ++attempt
+  busy.value = true
+  error.value = ''
+  try {
+    if (!filters.day) throw new Error('请选择入住日期。')
+    if (filters.max_price !== '' && !(Number(filters.max_price) > 0))
+      throw new Error('请填写有效的每晚预算。')
+    const query = { ...filters }
+    const data = await request('/business/hotels?' + params(query))
+    if (token !== attempt) return
+    rooms.value = data.items
+    searched.value = query
+  } catch (e) {
+    if (token === attempt) {
+      rooms.value = []
+      error.value = e.message
+    }
+  } finally {
+    if (token === attempt) busy.value = false
+  }
+}
+watch(() => state.revision, search)
+onMounted(search)
+
+function clearLimits() {
+  Object.assign(filters, { max_price: '', free_cancel: false, keyword: '', star_level: 0 })
+  search()
+}
+</script>
+<template>
+  <div class="page hotels">
+    <div class="page-title">
+      <div>
+        <h1>下一站，住在哪里？</h1>
+        <p>选择日期查看每晚房价、可订房量和退订条款。</p>
+      </div>
+    </div>
+    <form class="surface filters" @submit.prevent="search">
+      <label class="field"
+        ><span>目的地</span
+        ><el-select v-model="filters.city" aria-label="目的地">
+          <el-option v-for="city in cities" :key="city" :label="city" :value="city" /> </el-select
+      ></label>
+      <label class="field"
+        ><span>入住日期</span>
+        <el-date-picker
+          v-model="filters.day"
+          :clearable="false"
+          value-format="YYYY-MM-DD"
+          type="date"
+          aria-label="入住日期"
+          :disabled-date="disabledDate"
+        />
+      </label>
+      <label class="field"
+        ><span>每晚预算上限</span
+        ><el-input v-model="filters.max_price" inputmode="decimal" maxlength="8" placeholder="不限" clearable
+          ><template #prefix>¥</template></el-input
+        ></label
+      >
+      <label class="field"
+        ><span>酒店或特色</span
+        ><el-input v-model.trim="filters.keyword" placeholder="如 湖景、亲子" clearable
+      /></label>
+      <label class="field"
+        ><span>最低星级</span
+        ><el-select v-model="filters.star_level" aria-label="最低星级">
+          <el-option
+            v-for="i in [0, 3, 4, 5]"
+            :key="i"
+            :label="i ? i + ' 星' : '不限'"
+            :value="i"
+          /> </el-select
+      ></label>
+      <el-checkbox v-model="filters.free_cancel">免费取消</el-checkbox>
+      <el-button native-type="submit" type="primary" :loading="busy"
+        ><Icon name="search" />查找酒店</el-button
+      >
+    </form>
+    <div v-if="error" class="notice bad" role="alert">{{ error }}</div>
+    <section class="stack" v-loading="busy" v-else>
+      <div class="between wrap">
+        <h2>找到 {{ groups.length }} 家酒店</h2>
+        <span class="muted">{{ searched.city }}　{{ searched.day }} 入住 · 一间一晚</span>
+      </div>
+      <div class="empty surface" v-if="!groups.length && !busy">
+        <Icon name="hotel" :size="36" />
+        <h3>暂时没有符合条件的房型</h3>
+        <p>试试其他日期或提高每晚预算。</p>
+        <button class="link" @click="clearLimits">清除筛选限制</button>
+      </div>
+      <article class="surface hotel" v-for="h in groups" :key="h.hotel_id">
+        <section class="intro">
+          <div class="row">
+            <span class="score">{{ h.score.toFixed(1) }}</span>
+            <h2>{{ h.hotel_name }}</h2>
+          </div>
+          <div class="row muted"><Icon name="pin" :size="16" />{{ h.city }} · {{ h.address }}</div>
+          <div class="actions">
+            <span class="stars" :aria-label="h.star_level + '星'"
+              ><Icon name="star" :size="14" v-for="i in h.star_level" :key="i"
+            /></span>
+            <span v-for="tag in h.tags" :key="tag" class="chip">{{ tag }}</span>
+          </div>
+        </section>
+        <section>
+          <div v-for="r in h.options" :key="r.room_id" class="option">
+            <div class="grow">
+              <div class="row wrap">
+                <strong>{{ r.room_name }}</strong><small class="muted">余 {{ r.stock }} 间</small>
+              </div>
+              <el-popover trigger="click" :width="260" placement="bottom-start">
+                <template #reference
+                  ><button class="rule" :class="{ special: !r.policy.free_cancel }">
+                    {{ r.policy.hint }} <Icon name="info" :size="13" /></button
+                ></template>
+                <strong>{{ r.policy.policy_name }} v{{ r.policy.version }}</strong>
+                <p>{{ r.policy.clause }}</p>
+              </el-popover>
+            </div>
+            <span class="price">{{ yuan(r.price) }}</span>
+            <el-button
+              v-if="can('hotels:book')"
+              :disabled="changing || busy"
+              type="primary"
+              plain
+              @click="prepareAction({ kind: 'book_room', room_id: r.room_id, day: r.depart_date })"
+              >预订</el-button
+            >
+          </div>
+        </section>
+      </article>
+    </section>
+  </div>
+</template>
+<style scoped>
+.hotel {
+  display: grid;
+  grid-template-columns: minmax(215px, 30%) 1fr;
+  align-items: center;
+  gap: 22px;
+}
+.intro {
+  display: grid;
+  gap: 12px;
+}
+.score {
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 2px 8px;
+  background: var(--brand);
+  border-radius: 9px 9px 9px 2px;
+}
+.stars {
+  display: flex;
+  gap: 1px;
+  color: #bc741d;
+}
+.option {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 15px 0;
+}
+.option + .option {
+  border-top: 1px solid var(--line);
+}
+.option strong {
+  font-size: 15px;
+}
+.option .rule {
+  display: block;
+  text-align: left;
+  font-size: 13px;
+  margin-top: 5px;
+  color: var(--brand);
+}
+.rule:hover {
+  text-decoration: underline;
+}
+.option .rule.special {
+  color: var(--orange);
+}
+.el-checkbox {
+  align-self: flex-end;
+  min-height: 38px;
+}
+@media (max-width: 1050px) {
+  .hotel {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .intro {
+    gap: 8px;
+  }
+  .option {
+    padding: 14px 0;
+  }
+  .option:last-child {
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 640px) {
+  .option {
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .option .grow {
+    flex-basis: 100%;
+  }
+  .price {
+    margin-right: auto;
+  }
+  .filters > .el-button {
+    margin-left: auto;
+  }
+  .intro .actions {
+    gap: 6px;
+  }
+}
+</style>

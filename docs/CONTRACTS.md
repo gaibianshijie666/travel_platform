@@ -1,0 +1,53 @@
+# 快速核对接口与状态
+
+本工程以《基于大语言模型的旅游智能助理平台的设计与实现》开题报告第三节为准。在 Python 服务运行后，通过 /docs 检查请求体、参数和实际路由。金额单位为元，写入前用十进制定点数校验。数据库中的业务时间统一为北京时间，日期范围包含起止日。
+
+## 服务边界
+
+- /api/auth/login 签发登录令牌。其他业务请求传 Authorization Bearer 令牌，按数据库中当前角色和城市重新校验。游客账号只绑定一位旅客。订单号、聊天中提及的姓名和手机号都不能授予权限。
+- /api/chat/stream 接收 message、可选的 session_id 和 request_id。按事件 session、token、citation / chart / action / data、done 返回，中途断开可从会话列表重读。request_id 以账号为作用域，同一请求编号和相同内容回放已有结果。普通问候直接转发模型流。知识与办理结果经过校验后分段发送。流式回答需要更正时可能出现 replace，异常时出现 error。
+- /api/business 提供酒店和订单查询、办理预览。经办人只能确认自己的卡片。对话及管理页调用同一套预览与确认服务。GET /api/chat/actions/{id} 可核对结果，POST /api/chat/actions/{id}/confirm 的 decision 只接受 confirm 或 reject。
+- /api/documents 接收 UTF-8 Markdown，按版本保存原文和范围。重建时先构造新的关键词与向量索引，核对文档版本、切片标识和数量，再切换当前版本。历史订单按下单时的条款与版本核对。
+- /api/askdata 与 /api/stats 共用指标和日期定义。模型只能选择允许的指标、维度与筛选条件。服务端生成参数化查询并经只读连接执行，结果含统计口径、行数据和同源图表。
+- /api/admin 管理账号授权并按时间、订单查询审计。审计以操作者、会话、动作、订单关联，不记录原始口令、手机号或自由输入的退款原因。
+
+## 订单与确认
+
+1. 试算后保存卡片，业务未修改。卡片包含酒店、入住日、房型、订单号、规则版本、应付或可退金额和有效期。
+2. 改选订单、关键条件改变或超过有效期，原卡失效。用户可主动撤销。对同一张卡重复确认只返回第一次结果并另记审计。
+3. 确认事务中重新取当前权限、订单及相关退款，锁定后验证快照，原子提交业务变更、卡片结果和审计。任何一步异常都回滚。
+4. 退款申请 applied → processing → refunded 分开记录。取消后保留 cancelled 订单状态，到账进度单独看退款单。独立退款到账后按累计金额进入 partial_refund 或 refunded。演示仅修改模拟记录。
+
+```mermaid
+stateDiagram-v2
+    [*] --> created: 预览并冻结报价
+    created --> rejected: 主动撤回
+    created --> expired: 超时
+    created --> invalidated: 换单或条件变化
+    created --> confirmed: 复核通过并执行
+    confirmed --> confirmed: 回放已有结果
+```
+
+```mermaid
+sequenceDiagram
+    actor U as 游客或经办人
+    participant UI as 对话或订单页
+    participant API as FastAPI
+    participant B as 业务服务
+    participant DB as 数据库
+    U->>UI: 请求退订
+    UI->>API: 预览
+    API->>B: 账号、订单、金额
+    B->>DB: 核验范围、条款，保存待确认动作
+    B-->>UI: 试算及有效期
+    U->>UI: 明确确认
+    UI->>API: 动作编号、决定
+    API->>B: 当前账号和决定
+    B->>DB: 锁定并重新校验
+    alt 首次且有效
+        B->>DB: 变更、结果、审计同事务提交
+    else 已处理或失效
+        B->>DB: 只记录重复或失效
+    end
+    B-->>UI: 处理回执
+```
