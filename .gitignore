@@ -23,3 +23,8 @@ playwright-report/
 .DS_Store
 .idea/
 .vscode/
+
+# 毕业设计材料仅保留在本地，匹配任意层级的目录及文件
+*开题*
+*论文*
+*答辩*
