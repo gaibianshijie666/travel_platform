@@ -69,7 +69,7 @@ def seed_accounts(db: Session) -> None:
     db.flush()
 
 
-def seed_orders(db: Session) -> None:
+def seed_orders(db: Session, *, expanded: bool = False) -> None:
     rng = random.Random(921)
     at = now()
     hotels = list(db.scalars(select(Hotel).order_by(Hotel.id)))
@@ -140,8 +140,10 @@ def seed_orders(db: Session) -> None:
     refund(cross, "3001B", 30, previous.replace(hour=22), min(first + timedelta(hours=10), at))
     pending = make("XY4001", 0, 2, at - timedelta(days=1), 11)
     refund(pending, "4001", 80, at - timedelta(hours=1), None)
-    for i in range(640):
-        created = at - timedelta(days=rng.randint(1, 125), hours=rng.randint(0, 20))
+    for i in range(5100 if expanded else 640):
+        created = at - timedelta(
+            days=rng.randint(1, 125) if i < 640 else rng.randint(13, 730), hours=rng.randint(0, 20)
+        )
         days = rng.randint(2, 11)
         active = created.date() + timedelta(days=days) >= today()
         repay = rng.random() < 0.13

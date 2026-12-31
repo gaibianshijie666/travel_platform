@@ -19,6 +19,7 @@ def dashboard(
     city: str = Query("", max_length=32),
     hotel_id: int | None = None,
     metric: str = "orders",
+    comparison: Literal["", "同比", "环比"] = "",
     group: Literal["day", "month", "city", "hotel", "none"] = "day",
     user: User = Depends(require_permission("reports:read")),
 ) -> dict:
@@ -27,6 +28,7 @@ def dashboard(
             start=start or today().replace(day=1),
             end=end or today(),
             metric=metric,
+            comparison=comparison,
             group=group,
             city=city,
             hotel_id=hotel_id,

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.common import BusinessError, today
 from app.core.policy import effective
-from app.engines.rag import store
+from app.engines.rag import guides, store
 from app.models import Chunk, Document, Hotel, Keyword, KnowledgeIndex
 
 log = logging.getLogger(__name__)
@@ -138,7 +138,28 @@ def retrieve(
     }
     seen = set()
     items = []
-    for key in sorted(scores, key=lambda k: (-scores[k], k)):
+    ranked = sorted(scores, key=lambda k: (-scores[k], k))
+    if (
+        mode == "hybrid"
+        and similarities
+        and not policy_question
+        and any(key in by_id and docs[by_id[key].document_id].source == guides.SOURCE for key in ranked[:3])
+    ):
+        # 为语义首选保留位置，降低同一篇地点手记的相邻段落挤占前三名的概率。
+        strongest = next(iter(similarities))
+        if strongest not in ranked[:2]:
+            ranked.remove(strongest)
+            ranked.insert(1, strongest)
+        first = []
+        used = set()
+        for key in ranked:
+            if key in by_id and by_id[key].document_id not in used:
+                first.append(key)
+                used.add(by_id[key].document_id)
+                if len(first) == 3:
+                    break
+        ranked = first + [k for k in ranked if k not in first]
+    for key in ranked:
         chunk = by_id.get(key)
         if not chunk or chunk.document_id not in docs or chunk.content in seen:
             continue

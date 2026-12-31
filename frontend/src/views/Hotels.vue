@@ -1,9 +1,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { state, request, params, can, dayAfter, yuan, prepareAction, changing } from '../api/client.js'
+const preset = useRoute().query
 const filters = reactive({
-  city: state.user.scope_city || '大理',
-  day: dayAfter(5),
+  city: state.user.scope_city || (typeof preset.city === 'string' ? preset.city : '大理'),
+  day:
+    typeof preset.day === 'string' && preset.day >= dayAfter(0) && preset.day <= dayAfter(365)
+      ? preset.day
+      : dayAfter(5),
   max_price: '',
   free_cancel: false,
   keyword: '',

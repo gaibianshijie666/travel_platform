@@ -36,7 +36,19 @@ def run() -> None:
             plan = Plan(metric=key, group=group, start=today().replace(day=1), end=today())
             values.append(execute(user, plan)["total"])
         assert len(set(values)) == 1
-    assert overview(user, plan.model_copy(update={"hotel_id": order.hotel_id}))["analysis"]["total"] >= 150
+    assert (
+        overview(user, plan.model_copy(update={"hotel_id": order.hotel_id, "metric": "refunded"}))["analysis"][
+            "total"
+        ]
+        >= 150
+    )
+    comparison = execute(
+        user,
+        plan.model_copy(update={"metric": "refund_rate", "group": "hotel", "comparison": "环比"}),
+        ["repurchase", "avg_order"],
+    )
+    for result in [comparison, *comparison["additional"]]:
+        assert result["comparison"]["sql"] and all("change" in r for r in result["rows"])
     try:
         with reporting() as db:
             db.execute(text("SELECT id FROM chat_session LIMIT 0"))
@@ -52,7 +64,10 @@ def run() -> None:
         assert db.scalar(select(func.count(OrderRefund.id)).where(OrderRefund.order_id == order.id)) == 1
         assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "action.replay")) == 5
     publish()
-    print("MySQL passed: 40 reports, scopes, concurrent confirmation, audit, RAG rebuild.", flush=True)
+    print(
+        f"MySQL passed: {len(METRICS) * len(GROUPS)} reports, scopes, concurrent confirmation, audit, RAG rebuild.",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

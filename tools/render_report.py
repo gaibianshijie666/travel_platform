@@ -64,7 +64,7 @@ for row, (question, gold) in zip(
     assert question == row["question"]
     checks.append(
         [
-            f"<details><summary>{fmt(question)}</summary><b>手写对照</b><pre>{fmt(gold)}</pre><b>系统执行</b><pre>{fmt(row['sql'])}</pre></details>",
+            f"<details><summary>{fmt(question)}</summary><b>对照 SQL</b><pre>{fmt(gold)}</pre><b>系统执行</b><pre>{fmt(row['sql'])}</pre></details>",
             fmt(row["expected"]),
             fmt(row["actual"]),
             "一致" if row["correct"] else "有差异",
@@ -139,12 +139,12 @@ body = f"""
 <h3>前三个片段命中预期条款的比例</h3>
 <p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation['embedding'])}，混合检索使用 RRF，常数为 60。</p>
 <div class="bars">{bars}</div>
-<p>展开下表可以核对每种方法返回的标题。仅凭这套小样本不能判断各方法在其他资料上的优劣。</p>
+<p>新增的 80 道题按地点与路线模板构造。混合检索遇到地点手册时会保留语义首选并优先展示不同文档。展开下表可以核对每种方法返回的标题。仅凭这套小样本不能判断各方法在其他资料上的优劣。</p>
 <details class="block"><summary>检查 {n} 道题的召回结果</summary>
 <label><input type="checkbox" id="miss"> 只看发生漏检的题</label>
 <div id="recall">{table(["点击题目看前三条", "关键词", vector_label, "混合"], topics)}</div></details>
-<details class="block"><summary>核对退订引文　{evaluation["supported"]} / {len(claims)} 个目标短句有原文依据</summary>
-<p>短句须同时出现在答复和所引片段中。该检查只覆盖预先标注的关键短句。</p>
+<details class="block"><summary>核对条款与地点引文　{evaluation["supported"]} / {len(claims)} 个目标短句有原文依据</summary>
+<p>短句须同时出现在答复和所引片段中。新增 60 道地点时长题来自规划目录，用于一致性回归，不是独立事实核查。</p>
 {table(["问题", "目标短句", "引用位置"], claims)}</details>
 </section>
 <section id="reports"><h2>同一笔退款，应该记在哪个月？</h2>
@@ -170,5 +170,5 @@ body = f"""
 """
 template = Path(__file__).with_name("report_template.html").read_text(encoding="utf-8")
 (DOC / "实验与验收.html").write_text(
-    template.replace("{{report}}", body), encoding="utf-8"
+    "\n".join(line.rstrip() for line in template.replace("{{report}}", body).splitlines())+"\n", encoding="utf-8"
 )

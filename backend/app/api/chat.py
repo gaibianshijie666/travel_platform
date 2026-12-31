@@ -110,7 +110,16 @@ async def chat(body: ChatRequest, user: User = Depends(get_current_user)) -> Str
                 "data",
                 {
                     key: turn[key]
-                    for key in ("orders", "rooms", "note", "filters", "suggestions", "conflict", "model_calls")
+                    for key in (
+                        "itinerary",
+                        "orders",
+                        "rooms",
+                        "note",
+                        "filters",
+                        "suggestions",
+                        "conflict",
+                        "model_calls",
+                    )
                     if key in turn
                 },
             )

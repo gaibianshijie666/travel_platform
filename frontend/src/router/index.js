@@ -12,6 +12,13 @@ export const pages = [
     component: () => import('../views/Chat.vue'),
   },
   {
+    path: 'trips',
+    name: 'trips',
+    title: '行程规划',
+    icon: 'map',
+    component: () => import('../views/Trips.vue'),
+  },
+  {
     path: 'hotels',
     name: 'hotels',
     title: '找酒店',

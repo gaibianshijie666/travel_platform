@@ -36,8 +36,15 @@ const suggestions = computed(() =>
 )
 const shortcut = computed(() =>
   staff.value
-    ? ['本月营收', '退款申请数', '按酒店分组呢']
-    : ['大理今天天气如何？', '故宫博物院最新公告', '查看我的订单', '只看可免费取消的', '成都有哪些美食？'],
+    ? ['本月营收环比', '各城市退款率和复购率', '按酒店分组呢']
+    : [
+        '规划成都三日游，亲子慢游',
+        '大理今天天气如何？',
+        '故宫博物院最新公告',
+        '查看我的订单',
+        '只看可免费取消的',
+        '成都有哪些美食？',
+      ],
 )
 const storage = 'xingyu.pending.' + state.user.id
 let controller,
@@ -254,7 +261,7 @@ function keydown(e) {
             @input="resize"
             maxlength="1200"
             aria-label="输入消息"
-            :placeholder="staff ? '问我订单、退款或经营数据…' : '查天气、景区公告、酒店或订单…'"
+            :placeholder="staff ? '问我订单、退款或经营数据…' : '试试“规划大理三日游，两人预算 1500 元”…'"
           ></textarea>
           <div class="between">
             <span class="small muted"

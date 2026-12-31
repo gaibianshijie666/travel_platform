@@ -46,7 +46,7 @@ def run(folder: Path) -> dict:
     from app.models import AuditLog, Chunk, Document, OrderRefund, TravelOrder, User
 
     with patch.object(common, "datetime", Frozen):
-        initialize()
+        initialize(expanded=True)
         questions = json.loads(QUESTIONS.read_text(encoding="utf-8"))
         out = {
             "frozen_time": "2026-12-28 12:00:00 +08:00",
@@ -87,8 +87,10 @@ def run(folder: Path) -> dict:
                     titles = [x["heading_path"] for x in top]
                     row[mode] = {"top3": titles, "hit": expected in titles}
                 out["retrieval"].append(row)
-            for question, kind, phrase in questions["claims"]:
-                result = answer_question(db, question, hotel_id=1, room_kind=kind)
+            for question, kind, phrase, *area in questions["claims"]:
+                result = answer_question(
+                    db, question, hotel_id=1 if kind else None, room_kind=kind, city=area[0] if area else ""
+                )
                 hits = [
                     c
                     for c in result["citations"]
