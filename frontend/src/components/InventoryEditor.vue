@@ -8,6 +8,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'refresh'])
 const { hotel, room, day, type } = props.target
+const prefix = props.target.inventoryPath || '/inventory'
 const scope = state.user.scope_city
 const isHotel = type === 'hotel' || type === 'toggleHotel'
 const entity = isHotel ? hotel : room
@@ -95,7 +96,7 @@ function review() {
       return reject('请在未来一年内选择连续 1 至 31 天，含首尾两天。')
     if (form.priceMode === 'keep' && form.stockMode === 'keep')
       return reject('请先选择要指定或恢复默认的房价、库存。')
-    url = '/inventory/rooms/' + room.id + '/calendar'
+    url = prefix + '/rooms/' + room.id + '/calendar'
     body = { start: form.start, end: form.end, revision: room.revision }
     rows.push([
       '入住日期',
@@ -126,7 +127,7 @@ function review() {
     if (entity) body.revision = entity.revision
     if (isHotel) {
       if (!form.city.trim() || !form.address.trim()) return reject('请填写城市和地址。')
-      url = '/inventory/hotels' + (hotel ? '/' + hotel.id : '')
+      url = prefix + '/hotels' + (hotel ? '/' + hotel.id : '')
       const tags = toggling
         ? hotel.tags
         : [
@@ -153,7 +154,7 @@ function review() {
         ['特色标签', tags.join('、') || '无'],
       ]
     } else {
-      url = room ? '/inventory/rooms/' + room.id : '/inventory/hotels/' + hotel.id + '/rooms'
+      url = room ? prefix + '/rooms/' + room.id : prefix + '/hotels/' + hotel.id + '/rooms'
       Object.assign(body, { kind: form.kind, price: Number(form.price), stock: form.stock })
       rows = [
         ['房型名称', body.name],

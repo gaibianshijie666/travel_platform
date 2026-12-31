@@ -35,7 +35,7 @@ class Preferences(Defaults):
 
 
 def _rank(pref, points):
-    if not settings.llm_api_key or not pref.use_ai:
+    if not settings.model_available or not pref.use_ai:
         return [], "本地规划"
     if SENSITIVE.search(pref.notes) or re.search(
         r"订单|退款|账号|密码|密钥|身份证|银行卡|(?:XY|YL)\d+", pref.notes, re.I

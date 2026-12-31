@@ -99,3 +99,18 @@ sequenceDiagram
 角色需要 inventory:manage 权限。GET /api/inventory/hotels 接受 day、city、keyword，返回授权城市、酒店及其房型的基础配置、当日价、库存、已售、可售、上下架和修订号。POST /api/inventory/hotels 新建酒店，PUT /api/inventory/hotels/{id} 更新酒店。POST /api/inventory/hotels/{id}/rooms 新建房型，PUT /api/inventory/rooms/{id} 更新房型。下架使用 active=false，无物理删除接口。
 
 PUT /api/inventory/rooms/{id}/calendar 接受 start、end、revision 和可选 price、stock。日期含首尾，省略字段维持原值，显式 null 恢复默认。所有更新均要求对应对象的最新 revision。冲突时应重新读取，不能盲目重发。写入成功返回 id 和新 revision。
+
+
+## 商业功能
+
+| 入口 | 作用 |
+| --- | --- |
+| /api/guest/profile、/avatar | 本人信息与头像 |
+| /api/guest/orders/{id}/review、/api/guest/reviews | 离店评价与公开审核结果 |
+| /api/guest/coupons、/api/guest/manage | 领取、停发、评价审核与回复，预订传入领券记录 coupon_id |
+| /api/merchants | 入驻、平台审核、商家范围库存与订单、退款、统计和结算 |
+| /api/console/roles、/options、/health | 工作人员角色、运行参数、模型与进程指标 |
+| /api/stats/export | 当前授权范围的 XLSX 汇总、分组明细、查询条件 |
+| /api/sms/bind、/api/sms/reset | 绑定及重置。分别使用 POST send 与 confirm |
+
+本版 GET /api/auth/mode 固定返回 payment_mode=demo 和空的 payment_channels。/api/payments 下的真实渠道接口不对外注册。桌面和 H5 通过同一预览及确认接口完成模拟交易。

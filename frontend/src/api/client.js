@@ -89,6 +89,7 @@ export async function login(username, password, name) {
   state.user = result.user
   state.token = result.access_token
   sessionStorage.setItem(key, state.token)
+  if (state.user.app_user_id || state.user.role === 'traveler') state.user = await request('/auth/me')
 }
 export async function refreshSessions() {
   state.sessions = await request('/chat/sessions')

@@ -3,6 +3,7 @@ from collections.abc import Callable
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.config import settings
 from app.core.db import SessionLocal
 from app.core.permissions import check_permission
 from app.core.security import decode_token
@@ -22,6 +23,11 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
         user = db.get(User, payload["user_id"])
         if not user or not user.is_active or user.auth_version != payload["version"]:
             raise HTTPException(401, "账号权限已变化，请重新登录。")
+        if settings.payment_mode == "live":
+            from app.api.auth import SHARED
+
+            if user.username.lower() in SHARED:
+                raise HTTPException(401, "渠道支付环境不允许演示身份。")
         return user
 
 

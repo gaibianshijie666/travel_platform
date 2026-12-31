@@ -1,4 +1,5 @@
 <script setup>
+import GuestOrderReview from './GuestOrderReview.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   state,
@@ -107,6 +108,15 @@ watch(
             <dd>{{ yuan(row.balance) }}</dd></template
           >
         </dl>
+        <GuestOrderReview
+          v-if="
+            can('orders:own') &&
+            ['completed', 'paid', 'partial_refund'].includes(row.status) &&
+            (row.status === 'completed' || row.depart_date < state.mode.today)
+          "
+          :key="row.order_id"
+          :order="row"
+        />
         <section class="policy">
           <div class="between">
             <h3>{{ row.policy.policy_name }}</h3>
@@ -135,7 +145,8 @@ watch(
                 受理退款 <time>{{ stamp(r.processing_at) }}</time>
               </li>
               <li :class="{ active: r.processed_at }">
-                {{ r.status === 'rejected' ? '已驳回' : '模拟到账' }} <time>{{ stamp(r.processed_at) }}</time>
+                {{ r.status === 'rejected' ? '已驳回' : row.payment_channel ? '渠道退款成功' : '模拟到账' }}
+                <time>{{ stamp(r.processed_at) }}</time>
               </li>
             </ol>
             <div v-if="can('refunds:process')" class="actions">
@@ -155,7 +166,7 @@ watch(
                 type="primary"
                 v-if="r.status === 'processing'"
                 @click="process('finish_refund', r)"
-                >记录模拟到账</el-button
+                >{{ row.payment_channel ? '提交原路退款' : '记录模拟到账' }}</el-button
               >
             </div>
           </div>

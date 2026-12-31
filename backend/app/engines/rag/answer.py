@@ -185,7 +185,7 @@ def answer_question(
         if not re.search(r"免费|房费|元|金额|不可退款", answer):
             answer += "\n原文没有说明费用，暂时无法判断能退多少。"
         answer += "\n\n已预订的房间请提供订单号，我可以按成交时的条款核对。"
-    elif settings.llm_api_key:
+    elif settings.model_available:
         with contextlib.suppress(llm.LLMError, ValueError, TypeError, AttributeError, KeyError, IndexError):
             answer = _generate(query, refs)
         if not answer:

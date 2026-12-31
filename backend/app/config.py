@@ -22,14 +22,43 @@ class Settings(BaseSettings):
     readonly_query_timeout: int = Field(default=5, ge=1, le=30)
     llm_api_key: str = Field(default="", repr=False)
     llm_base_url: Literal["https://api.deepseek.com"] = "https://api.deepseek.com"
-    llm_model: Literal["deepseek-flash"] = "deepseek-flash"
+    llm_model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
     vector_store: Literal["chroma", "sql"] = "chroma"
     embedding_backend: Literal["auto", "features", "bge-m3"] = "auto"
     allow_registration: bool = True
+    # 本版仅允许模拟支付。误配为真实渠道时拒绝启动，防止误扣款。
+    payment_mode: Literal["demo"] = "demo"
+    payment_channels: str = ""
+    wx_mch_id: str = ""
+    wx_app_id: str = ""
+    wx_cert_serial: str = ""
+    wx_api_v3_key: str = Field(default="", repr=False)
+    wx_public_key_id: str = ""
+    wx_private_key_file: str = ""
+    wx_public_key_file: str = ""
+    wx_notify_url: str = ""
+    alipay_app_id: str = ""
+    alipay_private_key_file: str = ""
+    alipay_public_key_file: str = ""
+    alipay_notify_url: str = ""
+    alipay_sandbox: bool = True
+    sms_enabled: bool = False
+    sms_sign: str = ""
+    sms_template: str = ""
+    sms_access_id: str = Field(default="", repr=False)
+    sms_access_secret: str = Field(default="", repr=False)
+    service_notice: str = ""
+    model_enabled: bool = True
+    web_enabled: bool = True
+    model_timeout: int = 20
     reranker_backend: Literal["auto", "off", "bge-base"] = "auto"
     reranker_dir: Path = ROOT.parent / ".local" / "bge-reranker-base"
     routing_url: str = "https://router.project-osrm.org"
     bge_dir: Path = ROOT.parent / ".local" / "bge-m3"
+
+    @property
+    def model_available(self) -> bool:
+        return self.model_enabled and bool(self.llm_api_key)
 
     def model_post_init(self, __context: object) -> None:
         self.reranker_dir = (ROOT / self.reranker_dir).resolve()

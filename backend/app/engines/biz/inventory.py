@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 from app.core.common import BusinessError, money, today
 from app.core.db import transaction
 from app.core.permissions import PermissionDenied, check_permission, current
+from app.engines import merchants
 from app.engines.biz import service
 from app.models import AuditLog, Hotel, HotelSale, Role, Room, RoomNight, RoomSale, TravelOrder, User
+from app.models.merchant import MerchantHotel
 
 
 def _hotel_info(hotel, sale):
@@ -55,16 +57,22 @@ def _scope(actor, city):
         raise PermissionDenied("该城市不在当前账号的库存管理范围内。")
 
 
-def listing(db: Session, actor: User, day: date, city: str, keyword: str) -> dict:
+def listing(db: Session, actor: User, day: date, city: str, keyword: str, *, merchant: bool = False) -> dict:
     service.validate_day(day)
+    if merchant:
+        owner = merchants.authorize(db, actor)
+        scope = Hotel.id.in_(select(MerchantHotel.hotel_id).where(MerchantHotel.merchant_id == owner.id))
+    else:
+        check_permission(actor, "inventory:manage")
+        scope = Hotel.city == actor.scope_city if actor.scope_city else True
     if city:
         _scope(actor, city)
     cities = (
         [actor.scope_city]
         if actor.scope_city
-        else list(db.scalars(select(Hotel.city).distinct().order_by(Hotel.city)))
+        else list(db.scalars(select(Hotel.city).where(scope).distinct().order_by(Hotel.city)))
     )
-    stmt = select(Hotel, HotelSale).outerjoin(HotelSale, HotelSale.hotel_id == Hotel.id)
+    stmt = select(Hotel, HotelSale).outerjoin(HotelSale, HotelSale.hotel_id == Hotel.id).where(scope)
     if actor.scope_city or city:
         stmt = stmt.where(Hotel.city == (actor.scope_city or city))
     if keyword:
@@ -104,16 +112,24 @@ def listing(db: Session, actor: User, day: date, city: str, keyword: str) -> dic
 
 
 @contextmanager
-def _writer(actor: User) -> Iterator[Session]:
+def _writer(actor: User, merchant: bool) -> Iterator[tuple[Session, int | None]]:
     with transaction() as db:
         user = current(db, actor.id, lock=True)
-        check_permission(user, "inventory:manage")
         if user.auth_version != actor.auth_version or user.scope_city != actor.scope_city:
             raise PermissionDenied("账号权限已变化，请重新登录。")
-        yield db
+        if merchant:
+            yield db, merchants.authorize(db, user, lock=True).id
+        else:
+            check_permission(user, "inventory:manage")
+            yield db, None
 
 
-def _hotel(db, actor, hotel_id):
+def _hotel(db, actor, hotel_id, owner):
+    if (
+        owner is not None
+        and db.scalar(select(MerchantHotel.merchant_id).where(MerchantHotel.hotel_id == hotel_id)) != owner
+    ):
+        raise PermissionDenied("该酒店不属于当前商家。")
     hotel = db.get(Hotel, hotel_id, with_for_update=True)
     if not hotel:
         raise HTTPException(404, "酒店不存在。")
@@ -121,12 +137,12 @@ def _hotel(db, actor, hotel_id):
     return hotel
 
 
-def _room(db, actor, room_id):
+def _room(db, actor, room_id, owner):
     # 此处只读取不可修改的归属编号；依次锁定酒店和房型后再读取其余字段。
     hotel_id = db.scalar(select(Room.hotel_id).where(Room.id == room_id))
     if not hotel_id:
         raise HTTPException(404, "房型不存在。")
-    hotel = _hotel(db, actor, hotel_id)
+    hotel = _hotel(db, actor, hotel_id, owner)
     room = db.get(Room, room_id, with_for_update=True)
     if not room or room.hotel_id != hotel.id:
         raise HTTPException(404, "房型不存在。")
@@ -173,12 +189,13 @@ def save_hotel(
     active: bool,
     hotel_id: int | None = None,
     revision: int | None = None,
+    merchant: bool = False,
 ):
     _scope(actor, city)
     labels = "、".join(dict.fromkeys(tags))
     if len(labels) > 256:
         raise BusinessError("标签总长度（含分隔符）不能超过 256 个字符。")
-    with _writer(actor) as db:
+    with _writer(actor, merchant) as (db, owner):
         # 旧库没有城市+店名唯一约束。仅创建和改名时，先锁一条稳定的运营角色行，
         # 再锁酒店并按修订号复核，避免不同操作员在 MySQL READ COMMITTED 下同时通过查重。
         if db.get_bind().dialect.name == "mysql" and (
@@ -187,7 +204,7 @@ def save_hotel(
             db.execute(select(Role.id).where(Role.code == "operator").with_for_update()).scalar_one()
         other = select(Hotel.id).where(Hotel.city == city, Hotel.name == name)
         if hotel_id is not None:
-            hotel = _hotel(db, actor, hotel_id)
+            hotel = _hotel(db, actor, hotel_id, owner)
             if city != hotel.city:
                 raise BusinessError("酒店所属城市不可修改。")
             sale = _sale(db, hotel, revision)
@@ -215,6 +232,8 @@ def save_hotel(
             db.flush()
             sale = HotelSale(hotel_id=hotel.id, revision=1, active=active)
             db.add(sale)
+            if owner is not None:
+                db.add(MerchantHotel(hotel_id=hotel.id, merchant_id=owner))
         event = "hotel.update" if before else "hotel.create"
         return _audit(db, actor, event, hotel, sale, before, _hotel_info(hotel, sale))
 
@@ -227,7 +246,10 @@ def _reserved(db, room_id, start, end=None):
     )
     if end:
         stmt = stmt.where(TravelOrder.depart_date <= end)
-    return dict(db.execute(stmt.group_by(TravelOrder.depart_date).order_by(TravelOrder.depart_date)).all())
+    counts = dict(db.execute(stmt.group_by(TravelOrder.depart_date).order_by(TravelOrder.depart_date)).all())
+    for day, qty in service.payment_holds(db, room_id, start, end).items():
+        counts[day] = counts.get(day, 0) + qty
+    return counts
 
 
 def _check_stock(day, stock, sold):
@@ -246,13 +268,14 @@ def save_room(
     hotel_id: int | None = None,
     room_id: int | None = None,
     revision: int | None = None,
+    merchant: bool = False,
 ):
     price = money(price)
     if price > Decimal("99999969.99"):
         raise BusinessError("基础房价应不超过 99999969.99 元，以包含周末加价。")
-    with _writer(actor) as db:
+    with _writer(actor, merchant) as (db, owner):
         if room_id is not None:
-            hotel, room = _room(db, actor, room_id)
+            hotel, room = _room(db, actor, room_id, owner)
             sale = _sale(db, room, revision)
             if room.policy_kind != kind:
                 raise BusinessError("已创建房型的退订类别不可更改。")
@@ -270,7 +293,7 @@ def save_room(
                     if day not in overridden:
                         _check_stock(day, stock, count)
         else:
-            hotel = _hotel(db, actor, hotel_id)
+            hotel = _hotel(db, actor, hotel_id, owner)
             room = Room(hotel_id=hotel.id, kind=f"{kind}-{uuid4().hex[:12]}")
             before = None
         other = select(Room.id).where(Room.hotel_id == hotel.id, Room.name == name)
@@ -293,7 +316,9 @@ def save_room(
         return _audit(db, actor, event, hotel, sale, before, _room_info(room, sale), room)
 
 
-def calendar(actor: User, room_id: int, *, start: date, end: date, revision: int, **changes):
+def calendar(
+    actor: User, room_id: int, *, start: date, end: date, revision: int, merchant: bool = False, **changes
+):
     service.validate_day(start)
     service.validate_day(end)
     days = (end - start).days + 1
@@ -303,8 +328,8 @@ def calendar(actor: User, room_id: int, *, start: date, end: date, revision: int
         raise BusinessError("请至少修改一项房价或库存。")
     if changes.get("price") is not None:
         changes["price"] = money(changes["price"])
-    with _writer(actor) as db:
-        hotel, room = _room(db, actor, room_id)
+    with _writer(actor, merchant) as (db, owner):
+        hotel, room = _room(db, actor, room_id, owner)
         sale = _sale(db, room, revision)
         nights = {
             n.day: n

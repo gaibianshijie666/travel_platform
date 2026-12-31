@@ -1,0 +1,73 @@
+{
+  "pages": [
+    {
+      "path": "pages/login",
+      "style": {
+        "navigationBarTitleText": "登录"
+      }
+    },
+    {
+      "path": "pages/chat",
+      "style": {
+        "navigationBarTitleText": "旅行助理"
+      }
+    },
+    {
+      "path": "pages/trips",
+      "style": {
+        "navigationBarTitleText": "行程规划"
+      }
+    },
+    {
+      "path": "pages/hotels",
+      "style": {
+        "navigationBarTitleText": "找酒店"
+      }
+    },
+    {
+      "path": "pages/orders",
+      "style": {
+        "navigationBarTitleText": "我的订单"
+      }
+    },
+    {
+      "path": "pages/profile",
+      "style": {
+        "navigationBarTitleText": "个人中心"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarBackgroundColor": "#f5f8f6",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f8f6"
+  },
+  "tabBar": {
+    "color": "#5e7474",
+    "selectedColor": "#006456",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "text": "助理",
+        "pagePath": "pages/chat"
+      },
+      {
+        "text": "行程",
+        "pagePath": "pages/trips"
+      },
+      {
+        "text": "酒店",
+        "pagePath": "pages/hotels"
+      },
+      {
+        "text": "订单",
+        "pagePath": "pages/orders"
+      },
+      {
+        "text": "我的",
+        "pagePath": "pages/profile"
+      }
+    ]
+  }
+}

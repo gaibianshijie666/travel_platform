@@ -1,8 +1,11 @@
 <script setup>
+import { defineAsyncComponent } from 'vue'
+const SmsRecovery = defineAsyncComponent(() => import('../components/SmsRecovery.vue'))
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { state, login } from '../api/client.js'
 const router = useRouter()
+const forgot = ref(false)
 const account = ref(''),
   password = ref(''),
   registering = ref(false),
@@ -119,6 +122,12 @@ async function enter(role = '') {
             >{{ registering ? '注册并登录' : '登录' }}</el-button
           >
         </form>
+        <button type="button" class="link switch-account" v-if="!registering" @click="forgot = true">
+          忘记密码
+        </button>
+        <el-dialog v-model="forgot" title="找回密码" width="420px" append-to-body destroy-on-close>
+          <SmsRecovery v-if="forgot" @done="forgot = false" />
+        </el-dialog>
         <button
           v-if="state.mode?.allow_registration"
           class="link switch-account"
@@ -128,6 +137,7 @@ async function enter(role = '') {
         >
           {{ registering ? '返回登录' : '注册游客账号' }}
         </button>
+        <a v-if="!registering" class="link switch-account" href="/h5/">打开手机网页版</a>
         <div v-if="state.mode?.demo && !registering" class="demo">
           <div class="line">选择身份，快速体验</div>
           <div class="identities">

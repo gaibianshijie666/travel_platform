@@ -6,7 +6,10 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5873,
     fs: { strict: true },
-    proxy: { '/api': { target: process.env.TRAVEL_API || 'http://127.0.0.1:8835', changeOrigin: true } },
+    proxy: {
+      '/h5': { target: process.env.TRAVEL_API || 'http://127.0.0.1:8835', changeOrigin: true },
+      '/api': { target: process.env.TRAVEL_API || 'http://127.0.0.1:8835', changeOrigin: true },
+    },
   },
   build: {
     rollupOptions: {

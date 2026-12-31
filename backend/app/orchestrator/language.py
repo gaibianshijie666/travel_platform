@@ -270,7 +270,7 @@ def classify(q: str, ctx: dict) -> tuple[str, dict, str]:
         return fallback, {}, ""
     if fallback in {"hotel", "knowledge"} and CITY_FOLLOWUP.fullmatch(q) and ctx.get("last") == fallback:
         return fallback, {}, ""
-    if not settings.llm_api_key or fallback in {"order", "chitchat", "data", "web", "trip"}:
+    if not settings.model_available or fallback in {"order", "chitchat", "data", "web", "trip"}:
         return fallback, {}, ""
     # 高确定性的订单校验和统计口径由专用服务处理，禁止把订单号交给模型猜测。
     try:

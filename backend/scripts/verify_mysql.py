@@ -112,6 +112,8 @@ def isolated_mysql(directory: Path) -> Iterator[dict[str, str]]:
                     "DEMO_ENABLED": "true",
                     "VECTOR_STORE": "chroma",
                     "DATA_DIR": str(directory / "data"),
+                    "PAYMENT_MODE": "demo",
+                    "SMS_ENABLED": "false",
                     "LLM_API_KEY": "",
                     "DATABASE_URL": f"mysql+pymysql://demo_rw:{writer}@127.0.0.1:{port}/travel_demo?charset=utf8mb4",
                     "DATABASE_URL_READONLY": f"mysql+pymysql://demo_ro:{reader}@127.0.0.1:{port}/travel_demo?charset=utf8mb4",

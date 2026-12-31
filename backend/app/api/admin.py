@@ -48,11 +48,11 @@ def grant(uid: int, body: Grant, actor: User = Depends(require_permission("users
         subject = db.scalar(select(User).where(User.id == uid).with_for_update())
         if not subject:
             raise HTTPException(404, "账号不存在。")
-        role = db.scalar(select(Role).where(Role.code == body.role))
+        role = db.scalar(select(Role).where(Role.code == body.role).with_for_update())
         if not role or (body.role == "traveler") != bool(subject.app_user_id):
             raise BusinessError("游客和工作人员账号请分开使用。")
         if body.scope_city and (
-            body.role != "operator"
+            body.role in {"traveler", "admin"}
             or not db.scalar(select(Hotel.id).where(Hotel.city == body.scope_city).limit(1))
         ):
             raise BusinessError("运营城市无效。")

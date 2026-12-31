@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import GuestReview from '../components/GuestReview.vue'
 import { useRoute } from 'vue-router'
 import { state, request, params, can, dayAfter, yuan, prepareAction, changing } from '../api/client.js'
 const preset = useRoute().query
@@ -11,7 +12,7 @@ const filters = reactive({
       : dayAfter(5),
   max_price: '',
   free_cancel: false,
-  keyword: '',
+  keyword: typeof preset.keyword === 'string' ? preset.keyword.slice(0, 128) : '',
   star_level: 0,
 })
 const busy = ref(false),
@@ -31,6 +32,40 @@ function disabledDate(value) {
   const today = new Date(state.mode.today + 'T00:00:00')
   return value < today || value > new Date(dayAfter(365) + 'T23:59:59')
 }
+const coupons = ref([]),
+  selected = ref({}),
+  couponError = ref(''),
+  reviews = ref([]),
+  reviewHotel = ref(null),
+  reviewLoading = ref(false),
+  reviewError = ref('')
+function usable(room) {
+  return coupons.value.filter(
+    (c) =>
+      c.status === 'available' &&
+      c.city === room.city &&
+      (!c.hotel_id || c.hotel_id === room.hotel_id) &&
+      room.price >= c.threshold &&
+      room.price > c.discount,
+  )
+}
+function chosen(room) {
+  return usable(room).find((c) => c.claim_id === selected.value[room.room_id])
+}
+async function showReviews(h) {
+  reviewHotel.value = h
+  reviews.value = []
+  reviewError.value = ''
+  reviewLoading.value = true
+  try {
+    const entries = await request('/guest/reviews?hotel_id=' + h.hotel_id)
+    if (reviewHotel.value?.hotel_id === h.hotel_id) reviews.value = entries
+  } catch (e) {
+    if (reviewHotel.value?.hotel_id === h.hotel_id) reviewError.value = e.message
+  } finally {
+    if (reviewHotel.value?.hotel_id === h.hotel_id) reviewLoading.value = false
+  }
+}
 let attempt = 0
 async function search() {
   const token = ++attempt
@@ -41,8 +76,19 @@ async function search() {
     if (filters.max_price !== '' && !(Number(filters.max_price) > 0))
       throw new Error('请填写有效的每晚预算。')
     const query = { ...filters }
-    const data = await request('/business/hotels?' + params(query))
+    const [data, vouchers] = await Promise.all([
+      request('/business/hotels?' + params(query)),
+      can('orders:own') ? request('/guest/coupons').catch(() => null) : [],
+    ])
     if (token !== attempt) return
+    coupons.value = vouchers || []
+    couponError.value = vouchers ? '' : '优惠券暂时无法加载，请重新查找后再用券。'
+    selected.value = {}
+    if (preset.coupon)
+      for (const room of data.items) {
+        if (usable(room).some((c) => c.claim_id === Number(preset.coupon)))
+          selected.value[room.room_id] = Number(preset.coupon)
+      }
     rooms.value = data.items
     searched.value = query
   } catch (e) {
@@ -124,6 +170,7 @@ function clearLimits() {
     </form>
     <div v-if="error" class="notice bad" role="alert">{{ error }}</div>
     <section class="stack" v-loading="busy" v-else>
+      <p v-if="couponError" class="notice warm" role="status">{{ couponError }}</p>
       <div class="between wrap">
         <h2>找到 {{ groups.length }} 家酒店</h2>
         <span class="muted">{{ searched.city }}　{{ searched.day }} 入住 · 一间一晚</span>
@@ -147,6 +194,7 @@ function clearLimits() {
             /></span>
             <span v-for="tag in h.tags" :key="tag" class="chip">{{ tag }}</span>
           </div>
+          <button class="link" @click="showReviews(h)"><Icon name="chat" :size="15" />查看评价</button>
         </section>
         <section>
           <div v-for="r in h.options" :key="r.room_id" class="option">
@@ -162,23 +210,79 @@ function clearLimits() {
                 <strong>{{ r.policy.policy_name }} v{{ r.policy.version }}</strong>
                 <p>{{ r.policy.clause }}</p>
               </el-popover>
+              <select
+                v-if="usable(r).length"
+                class="vouchers"
+                aria-label="选择优惠券"
+                v-model="selected[r.room_id]"
+                :disabled="busy || changing"
+              >
+                <option :value="undefined">不使用优惠券</option>
+                <option v-for="c in usable(r)" :key="c.claim_id" :value="c.claim_id">
+                  {{ c.name }} · 减 {{ yuan(c.discount) }}
+                </option>
+              </select>
             </div>
-            <span class="price">{{ yuan(r.price) }}</span>
+            <div class="price">
+              <span v-if="chosen(r)" class="muted small"
+                ><s>{{ yuan(r.price) }}</s> 券后 </span
+              >{{ yuan(r.price - (chosen(r)?.discount || 0)) }}
+            </div>
             <el-button
               v-if="can('hotels:book')"
               :disabled="changing || busy"
               type="primary"
               plain
-              @click="prepareAction({ kind: 'book_room', room_id: r.room_id, day: r.depart_date })"
+              @click="
+                prepareAction({
+                  kind: 'book_room',
+                  room_id: r.room_id,
+                  day: r.depart_date,
+                  coupon_id: chosen(r)?.claim_id,
+                })
+              "
               >预订</el-button
             >
           </div>
         </section>
       </article>
     </section>
+    <el-drawer
+      v-if="reviewHotel"
+      :model-value="true"
+      title="住客评价"
+      size="500px"
+      @close="reviewHotel = null"
+    >
+      <div class="stack" v-loading="reviewLoading">
+        <h2>{{ reviewHotel.city }} · {{ reviewHotel.hotel_name }}</h2>
+        <div v-if="reviewError" class="notice bad">
+          {{ reviewError }} <button class="link" @click="showReviews(reviewHotel)">重试</button>
+        </div>
+        <p v-else-if="!reviewLoading && !reviews.length" class="empty">暂时没有公开评价。</p>
+        <GuestReview v-for="item in reviews" :key="item.id" :item="item" />
+      </div>
+    </el-drawer>
   </div>
 </template>
 <style scoped>
+.vouchers {
+  display: block;
+  max-width: 100%;
+  padding: 6px 8px;
+  margin-top: 6px;
+  border: 1px solid #bfd6cf;
+  border-radius: 7px;
+  background: #f4fbf8;
+  font-size: 13px;
+  color: var(--brand);
+}
+.price .muted {
+  display: block;
+  margin-bottom: 3px;
+  text-align: right;
+}
+
 .hotel {
   display: grid;
   grid-template-columns: minmax(215px, 30%) 1fr;

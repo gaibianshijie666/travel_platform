@@ -50,16 +50,17 @@ def ensure_python() -> None:
 
 
 def ensure_web(rebuild: bool) -> None:
-    index = WEB / "dist" / "index.html"
-    if not rebuild and index.is_file():
-        return
-    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
-    if not npm:
-        raise SystemExit("找不到 npm。请安装 Node.js 后重试，或使用包含前端构建产物的交付包。")
-    print("正在准备前端页面…", flush=True)
-    if not (WEB / "node_modules" / "vite").is_dir():
-        subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=WEB, check=True)
-    subprocess.run([npm, "run", "build"], cwd=WEB, check=True)
+    mobile = ROOT / "mobile"
+    for directory, output in ((WEB, "dist/index.html"), (mobile, "dist/build/h5/index.html")):
+        if not rebuild and (directory / output).is_file():
+            continue
+        npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+        if not npm:
+            raise SystemExit("找不到 npm。请安装 Node.js 后重试，或使用包含桌面和 H5 构建产物的交付包。")
+        print(f"正在构建 {directory.name}，首次需要联网…", flush=True)
+        if not (directory / "node_modules" / "vite").is_dir():
+            subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=directory, check=True)
+        subprocess.run([npm, "run", "build"], cwd=directory, check=True)
 
 
 def is_ready(url: str) -> bool:
@@ -140,6 +141,11 @@ def self_check() -> None:
         home = client.get("/")
         if home.status_code != 200 or "行屿旅行" not in home.text:
             raise SystemExit("前端构建缺失。")
+        h5 = client.get("/h5/")
+        if h5.status_code != 200 or "/h5/assets/" not in h5.text:
+            raise SystemExit("手机网页版构建缺失。")
+        if client.get("/api/auth/mode").json()["payment_mode"] != "demo":
+            raise SystemExit("本次自检仅支持模拟支付。")
         profile = client.post("/api/auth/login", json={"username": "admin", "password": "travel123"})
         profile.raise_for_status()
         auth = {"Authorization": "Bearer " + profile.json()["access_token"]}

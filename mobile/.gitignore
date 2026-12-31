@@ -1,0 +1,14 @@
+node_modules/
+dist/
+unpackage/
+.env*
+.hbuilderx/
+*.keystore
+*.jks
+*.mobileprovision
+*.p12
+*.pem
+*.cer
+*.p8
+project.private.config.json
+test-results/

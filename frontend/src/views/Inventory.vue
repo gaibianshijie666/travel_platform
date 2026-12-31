@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { state, refreshWorkspace, request, params, yuan, dayAfter } from '../api/client.js'
 import InventoryEditor from '../components/InventoryEditor.vue'
 
+const props = defineProps({ merchant: Boolean })
+const inventoryPath = props.merchant ? '/merchants/inventory' : '/inventory'
 const cityScope = state.user.scope_city || ''
 const today = state.mode.today,
   lastDay = dayAfter(365)
@@ -76,9 +78,12 @@ async function load({ focusId, keepPage = false, keepNotice = false } = {}) {
   if (!keepNotice) notice.value = null
   const { city, day, keyword } = filter
   try {
-    const response = await request('/inventory/hotels?' + params({ city, day, keyword: keyword.trim() }), {
-      signal: current.signal,
-    })
+    const response = await request(
+      inventoryPath + '/hotels?' + params({ city, day, keyword: keyword.trim() }),
+      {
+        signal: current.signal,
+      },
+    )
     if (current !== controller) return
     data.value = response
     page.value = keepPage ? Math.min(page.value, Math.max(1, Math.ceil(filtered.value.length / limit))) : 1
@@ -109,7 +114,7 @@ function reset() {
 }
 function open(type, hotel = null, room = null) {
   if (busy.value || edit.value || problem.value) return
-  edit.value = { type, hotel, room, day: data.value.day, city: filter.city }
+  edit.value = { type, hotel, room, day: data.value.day, city: filter.city, inventoryPath }
 }
 async function readback({ id, name, city, day, message, uncertain }) {
   const { type, hotel } = edit.value
@@ -142,10 +147,10 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="page inventory">
+  <div class="inventory" :class="merchant ? 'stack' : 'page'">
     <div class="page-title">
       <div>
-        <h1>酒店与房态</h1>
+        <h1>{{ merchant ? '我的酒店与房态' : '酒店与房态' }}</h1>
         <p>{{ cityScope ? '仅管理' + cityScope + '。' : '' }}按入住日核对房价、已订和可售间数。</p>
       </div>
       <el-button type="primary" :disabled="busy || !!problem" @click="open('hotel')"

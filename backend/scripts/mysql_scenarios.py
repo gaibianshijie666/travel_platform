@@ -137,7 +137,10 @@ def run() -> None:
     with SessionLocal() as db:
         assert db.scalar(select(func.count(OrderRefund.id)).where(OrderRefund.order_id == order.id)) == 1
         assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "action.replay")) == 5
+    from scripts.mysql_commerce import run as verify_commerce
+
     with TestClient(app) as client:
+        verify_commerce(client)
         _inventory_race(client, order.hotel_id)
         account = {"username": "mysql-trip-check", "password": "demo-password-1"}
         registered = client.post("/api/auth/register", json={**account, "name": "行程验证"}).raise_for_status()

@@ -1,11 +1,18 @@
 <script setup>
+import PaymentPanel from './PaymentPanel.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { decide, changing, state, yuan, stamp, request, notifyError } from '../api/client.js'
 const props = defineProps({ card: { type: Object, required: true }, inline: Boolean })
 const emit = defineEmits(['close'])
 const p = computed(() => props.card.params)
 const pending = computed(() => props.card.status === 'created')
-const label = { confirmed: '已确认', rejected: '已撤回', expired: '已过期', invalidated: '已失效' }
+const label = {
+  processing: '渠道处理中',
+  confirmed: '已确认',
+  rejected: '已撤回',
+  expired: '已过期',
+  invalidated: '已失效',
+}
 const current = ref(Date.now())
 const seconds = computed(() =>
   Math.max(0, Math.ceil((Date.parse(props.card.expires_at + '+08:00') - current.value) / 1000)),
@@ -52,7 +59,13 @@ function closeCard() {
       >
       <dt>适用条款</dt>
       <dd>{{ p.policy_name }} v{{ p.version }}</dd>
-      <dt>{{ p.refund_amount ? '本次退款' : '模拟支付' }}</dt>
+      <template v-if="p.coupon_id"
+        ><dt>原价</dt>
+        <dd>{{ yuan(p.original_price) }}</dd>
+        <dt>优惠券</dt>
+        <dd>{{ p.coupon_name }} −{{ yuan(p.discount) }}</dd></template
+      >
+      <dt>{{ p.refund_amount ? '本次退款' : p.live ? '应付金额' : '模拟支付' }}</dt>
       <dd class="price">{{ yuan(p.refund_amount || p.price) }}</dd>
       <template v-if="p.reason"
         ><dt>原因</dt>
@@ -60,7 +73,12 @@ function closeCard() {
       >
     </dl>
     <p class="muted terms">{{ p.policy_hint }}</p>
-    <template v-if="pending">
+    <template v-if="p.live && (pending || card.status === 'processing')">
+      <div class="notice warm">{{ p.impact }}</div>
+      <PaymentPanel :card="card" />
+      <el-button v-if="pending" :disabled="changing" @click="decide(card, 'reject')">撤回</el-button>
+    </template>
+    <template v-else-if="pending">
       <div class="notice warm"><Icon name="warn" />{{ p.impact }}</div>
       <p class="small muted">有效至 {{ stamp(card.expires_at) }}（北京时间）</p>
       <div class="actions">
@@ -87,7 +105,7 @@ function closeCard() {
       <div class="actions">
         <el-button v-if="!inline" @click="emit('close')">关闭</el-button>
         <router-link
-          v-if="card.receipt?.result?.order_id || p.order_id"
+          v-if="!p.merchant && (card.receipt?.result?.order_id || p.order_id)"
           class="link"
           :to="{ name: 'orders', query: { id: card.receipt?.result?.order_id || p.order_id } }"
           @click="closeCard"

@@ -5,6 +5,8 @@ services:
     ports:
       - "127.0.0.1:${TRAVEL_PORT:-8835}:8835"
     environment:
+      PAYMENT_MODE: "demo"
+      PAYMENT_CHANNELS: ""
       LLM_API_KEY: "${LLM_API_KEY:-}"
       ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
       ROUTING_URL: "${ROUTING_URL-https://router.project-osrm.org}"

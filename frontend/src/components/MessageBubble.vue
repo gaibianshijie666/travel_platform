@@ -112,8 +112,12 @@ defineEmits(['ask'])
           >
         </div>
         <p class="muted small timing" v-if="turn.first_token_ms != null">
-          <span v-if="turn.model_calls?.some((c) => c.ok)">DeepSeek Flash · 思考已关闭　</span>首字
-          {{ turn.first_token_ms }} ms
+          <span v-if="turn.model_calls?.some((c) => c.ok)"
+            >{{
+              turn.model_calls?.some((c) => c.model === 'deepseek-v4-pro') ? 'DeepSeek Pro' : 'DeepSeek Flash'
+            }}
+            · 思考已关闭　</span
+          >首字 {{ turn.first_token_ms }} ms
         </p>
       </div>
     </div>
