@@ -9,7 +9,24 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import admin, askdata, auth, business, chat, documents, inventory, rag, routes, stats, trips
+from app.api import (
+    admin,
+    askdata,
+    auth,
+    business,
+    chat,
+    console,
+    documents,
+    guest,
+    inventory,
+    merchants,
+    payments,
+    rag,
+    routes,
+    sms,
+    stats,
+    trips,
+)
 from app.bootstrap import initialize
 from app.config import ROOT, settings
 from app.core.common import BusinessError
@@ -19,12 +36,20 @@ from app.orchestrator import history
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.payment_mode == "live" and settings.demo_enabled:
+        raise RuntimeError("渠道支付不得使用演示库，请使用独立数据库并关闭演示模式。")
     if settings.demo_enabled:
         await asyncio.to_thread(initialize)
         await asyncio.to_thread(history.recover_stale)
+    await asyncio.to_thread(console.load_options)
+    stop = asyncio.Event()
+    monitor = asyncio.create_task(payments.watch_payments(stop)) if settings.payment_mode == "live" else None
     try:
         yield
     finally:
+        if monitor:
+            stop.set()
+            await monitor
         # 正在登记的会话可能派发新的处理任务，直到两类任务都完成才退出。
         while chat._jobs:
             await asyncio.gather(*tuple(chat._jobs), return_exceptions=True)
@@ -32,6 +57,12 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="行屿旅行 · 旅游智能助理平台", version="1.0.0", lifespan=lifespan)
+
+    app.add_middleware(console.Metrics)
+    app.include_router(console.router, prefix="/api")
+    app.include_router(sms.router, prefix="/api")
+    if settings.payment_mode == "live":
+        app.include_router(payments.router, prefix="/api")
 
     @app.exception_handler(PermissionDenied)
     async def permission_denied(request: Request, exc: PermissionDenied) -> JSONResponse:
@@ -53,8 +84,25 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"status": "ok", "app": "xingyu-travel"}
 
-    for module in (auth, chat, documents, rag, askdata, business, stats, admin, trips, routes, inventory):
+    for module in (
+        auth,
+        chat,
+        documents,
+        rag,
+        askdata,
+        business,
+        stats,
+        admin,
+        trips,
+        routes,
+        inventory,
+        guest,
+        merchants,
+    ):
         app.include_router(module.router, prefix="/api")
+    h5 = ROOT.parent / "mobile" / "dist" / "build" / "h5"
+    if (h5 / "index.html").is_file():
+        app.mount("/h5", StaticFiles(directory=h5, html=True), name="h5")
     dist = ROOT.parent / "frontend" / "dist"
     if (dist / "index.html").is_file():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

@@ -18,6 +18,8 @@ os.environ.update(
     DATA_DIR=_work.name,
     DATABASE_URL="",
     DATABASE_URL_READONLY="",
+    PAYMENT_MODE="demo",
+    SMS_ENABLED="false",
     LLM_API_KEY="",
     DEMO_ENABLED="true",
     VECTOR_STORE="sql",

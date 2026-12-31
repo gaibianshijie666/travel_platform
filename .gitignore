@@ -28,3 +28,14 @@ playwright-report/
 *开题*
 *论文*
 *答辩*
+
+# 支付、短信和移动签名材料只在部署环境提供
+*.pem
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*.p8
+*.key
+secrets/

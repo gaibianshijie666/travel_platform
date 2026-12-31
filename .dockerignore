@@ -9,6 +9,16 @@ frontend/**
 !frontend/src/**
 !frontend/public/
 !frontend/public/**
+!mobile/
+mobile/**
+!mobile/package*.json
+!mobile/index.html
+!mobile/vite.config.js
+!mobile/src/
+!mobile/src/**
+mobile/node_modules
+mobile/dist
+mobile/unpackage
 !backend/
 backend/**
 !backend/requirements.txt

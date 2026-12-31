@@ -35,6 +35,8 @@ def serve(directory: str, profile: str, pipe) -> None:
         DATABASE_URL="",
         DATABASE_URL_READONLY="",
         JWT_SECRET=secrets.token_hex(48),
+        PAYMENT_MODE="demo",
+        SMS_ENABLED="false",
         LLM_API_KEY="",
         DEMO_ENABLED="true",
         BGE_DIR=str(ROOT.parent / ".local" / "bge-m3"),

@@ -28,6 +28,12 @@ FILES = [
     "backend/requirements-dev.txt",
     "backend/pyproject.toml",
     "backend/evaluation/questions.json",
+    "mobile/.gitignore",
+    "mobile/package.json",
+    "mobile/package-lock.json",
+    "mobile/index.html",
+    "mobile/vite.config.js",
+    "mobile/README.md",
     "frontend/package.json",
     "frontend/package-lock.json",
     "frontend/index.html",
@@ -46,6 +52,9 @@ TREES = {
     "frontend/src": {".vue", ".js", ".css"},
     "frontend/dist": {".html", ".css", ".js", ".svg", ".png"},
     "frontend/tests": {".js"},
+    "mobile/dist/build/h5": {".js", ".css", ".html", ".png", ".svg", ".woff", ".woff2", ".ttf"},
+    "mobile/src": {".js", ".vue", ".json", ".css", ".png", ".svg"},
+    "mobile/tests": {".mjs", ".js", ".py"},
     "tools": {".py", ".mjs", ".html"},
     "docs": {".md", ".json", ".html", ".png", ".txt", ".sql"},
 }
@@ -82,6 +91,12 @@ def build(target: Path) -> None:
     for url in re.findall(rb'(?:href|src)="(/[^"]+)"', blobs["frontend/dist/index.html"]):
         if "frontend/dist" + url.decode("utf-8") not in blobs:
             raise RuntimeError(f"缺失前端资源 {url!r}")
+    h5 = "mobile/dist/build/h5/index.html"
+    if h5 not in blobs or b"/h5/assets/" not in blobs[h5]:
+        raise RuntimeError("请先在 mobile 里执行 npm run build，确认 H5 发布路径为 /h5/")
+    for url in re.findall(rb'(?:href|src)="(/h5/[^"]+)"', blobs[h5]):
+        if "mobile/dist/build" + url.decode("utf-8") not in blobs:
+            raise RuntimeError(f"缺失 H5 资源 {url!r}")
     if target.suffix.lower() != ".zip" or target.is_symlink():
         raise RuntimeError("请指定普通 ZIP 文件")
     target.parent.mkdir(exist_ok=True, parents=True)

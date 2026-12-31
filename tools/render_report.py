@@ -26,10 +26,19 @@ def badge(ok: bool) -> str:
 
 
 vector_label = "BGE-M3" if evaluation["embedding"].startswith("bge-m3-") else "特征向量"
-modes = {"keyword": "BM25", "vector": vector_label, "fusion":"融合", "hybrid": "精排后" if evaluation.get("reranker") else "最终结果"}
-rank_table=table(["方法","首条命中","前三命中"],[
-    [label, str(evaluation["top1_hits"][key]),str(evaluation["top3_hits"][key])] for key,label in modes.items()
-])
+modes = {
+    "keyword": "BM25",
+    "vector": vector_label,
+    "fusion": "融合",
+    "hybrid": "精排后" if evaluation.get("reranker") else "最终结果",
+}
+rank_table = table(
+    ["方法", "首条命中", "前三命中"],
+    [
+        [label, str(evaluation["top1_hits"][key]), str(evaluation["top3_hits"][key])]
+        for key, label in modes.items()
+    ],
+)
 n = len(evaluation["retrieval"])
 bars = ""
 for code, name in modes.items():
@@ -175,6 +184,9 @@ def performance_section():
 
 pictures = {
     "traveler": "旅行助理",
+    "commercial-guest": "个人中心",
+    "commercial-merchant": "商家工作台",
+    "commercial-system": "系统监控",
     "draft": "对话草稿",
     "graph": "地点图谱",
     "road": "驾车路线",
@@ -200,6 +212,9 @@ body = f"""
 <div class="hero">
 <h1>旅游智能助理平台<br>实验与验收记录</h1>
 <p>对照同一批条款、订单和退款记录，验证每轮答复用到了哪些条件，以及确认后实际发生的变化。</p></div>
+<section><h2>H5 模拟支付版验收</h2><p>后端 158 项、浏览器 25 组、Web 通信 3 项和移动端 6 项单测通过。上一轮临时 MySQL 已验证商家隔离、领券核销、退款和对账。</p>
+<p>移动端以 H5 运行。支付及退款只进行模拟，外部支付路由关闭，短信采用测试替身。下方检索、性能和模型记录来自此前分阶段实验。</p>
+<a href="商业版使用说明.md">演示指南</a>　<a href="支付短信与部署.md">渠道配置与限制</a>　<a href="../mobile/README.md">移动端工程</a></section>
 <p class="meta">业务时钟 {fmt(evaluation["frozen_time"])}　随机种子 {evaluation["seed"]}　{evaluation["orders"]} 笔模拟订单　{evaluation["documents"]} 份资料　{evaluation["chunks"]} 个片段</p>
 <section id="knowledge">
 <h2>普通房和特价房能否用同一条规则？</h2>
@@ -207,7 +222,7 @@ body = f"""
 <article><b>XY1002　限时特价房</b><h3>预订后不可退</h3><p>同一家酒店、相同入住日，特价房适用独立条款，自助可退金额为零。</p></article></div>
 <h3>前三个片段命中预期条款的比例</h3>
 <p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation["embedding"])}，混合检索使用 RRF，常数为 60。</p>
-<p>本次精排模型为 {fmt(evaluation.get("reranker") or "未启用")}，最多检查 {evaluation.get("rerank_candidates",0)} 个候选。下表为命中题数，最终排序保留合同优先级，并为向量首选提供保护。</p>
+<p>本次精排模型为 {fmt(evaluation.get("reranker") or "未启用")}，最多检查 {evaluation.get("rerank_candidates", 0)} 个候选。下表为命中题数，最终排序保留合同优先级，并为向量首选提供保护。</p>
 {rank_table}
 <p class="note">精排前后，首条命中从 {evaluation["top1_hits"]["fusion"]} 题变为 {evaluation["top1_hits"]["hybrid"]} 题，前三条命中从 {evaluation["top3_hits"]["fusion"]} 题变为 {evaluation["top3_hits"]["hybrid"]} 题。这套题参与过排序调整，结果用于回归，不能当作独立测试集的准确率。</p>
 <div class="bars">{bars}</div>

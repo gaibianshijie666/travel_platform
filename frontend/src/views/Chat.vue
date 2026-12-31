@@ -383,7 +383,11 @@ function keydown(e) {
             </button>
           </div>
         </div>
-        <div class="disclaimer">攻略仅供参考，订单按预订时的条款办理。所有交易均为模拟。</div>
+        <div class="disclaimer">
+          攻略仅供参考，订单按预订时的条款办理。{{
+            state.mode.payment_mode === 'live' ? '请核对收款方与实付金额。' : '所有交易均为模拟。'
+          }}
+        </div>
       </div>
     </div>
   </div>

@@ -164,7 +164,7 @@ def answer_data(user: User, question: str, previous: dict | None = None) -> dict
     )
     if not comparison and not metrics and "不比较" not in q:
         comparison = previous.get("comparison", "")
-    if not metric and settings.llm_api_key:
+    if not metric and settings.model_available:
         resolved = _model_plan(q, previous)
         if resolved:
             return execute(user, Plan.model_validate(resolved))

@@ -19,6 +19,8 @@ if __name__ == "__main__":
             DEMO_ENABLED="true",
             DATABASE_URL="",
             DATABASE_URL_READONLY="",
+            PAYMENT_MODE="demo",
+            SMS_ENABLED="false",
             LLM_API_KEY="",
             VECTOR_STORE="sql",
             EMBEDDING_BACKEND="features",

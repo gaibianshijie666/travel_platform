@@ -27,14 +27,15 @@ class Preview(BaseModel):
     refund_id: int | None = Field(default=None, gt=0)
     amount: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     reason: str = Field(default="", max_length=200)
+    coupon_id: int | None = Field(default=None, gt=0)
 
 
 @router.get("/destinations")
 def destinations(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
     stmt = select(Hotel).order_by(Hotel.id)
-    if user.scope_city and "orders:manage" in user.permissions:
+    if user.scope_city:
         stmt = stmt.where(Hotel.city == user.scope_city)
-    if "orders:manage" not in user.permissions:
+    if user.app_user_id:
         # 管理端仍需用停售酒店筛选历史订单；游客端只列有上架房型的目的地。
         available = (
             select(Room.id)

@@ -66,6 +66,8 @@ def _failure(exc: APIError) -> LLMError:
 
 def web_search(messages: list[dict]) -> dict:
     """核对服务端搜索记录和引用后再展示正文，不提前转发未验证的流片段。"""
+    if not settings.model_available or not settings.web_enabled:
+        raise LLMError("未配置 DeepSeek 或已关闭联网搜索。")
     client = _get_client()
     stats = {"model": settings.llm_model, "thinking": False, "format": "web", "stream": False, "ok": False}
     trace = _trace.get()
@@ -78,7 +80,7 @@ def web_search(messages: list[dict]) -> dict:
             messages=messages,
             tools=[{"type": "deepseek_web_search"}],
             extra_body={"thinking": {"type": "disabled"}},
-            timeout=35.0,
+            timeout=float(settings.model_timeout + 15),
         )
         _record_usage(stats, response)
         if not response.choices or response.choices[0].finish_reason != "stop":
@@ -93,8 +95,11 @@ def web_search(messages: list[dict]) -> dict:
 
 
 def _send(messages: list[dict], schema: dict | None, temperature: float, streaming: bool) -> Iterator[str]:
+    if not settings.model_available:
+        raise LLMError("未配置 DeepSeek 或已停用模型。")
     client = _get_client()
     args = {
+        "timeout": float(settings.model_timeout),
         "model": settings.llm_model,
         "temperature": temperature,
         "max_tokens": 650 if schema else 380,

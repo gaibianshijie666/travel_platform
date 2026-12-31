@@ -14,6 +14,7 @@ from app.models import (
     Document,
     Hotel,
     HotelSale,
+    MoneyFlow,
     OrderNames,
     OrderRefund,
     Room,
@@ -38,13 +39,34 @@ REFUND_LABELS = {
 }
 
 
+def payment_holds(db: Session, room_id: int, start: date, end: date | None = None) -> dict[date, int]:
+    from app.models.operations import OPEN_FLOWS, MoneyFlow
+
+    stmt = select(MoneyFlow.day, func.count()).where(
+        MoneyFlow.room_id == room_id, MoneyFlow.day >= start, MoneyFlow.state.in_(OPEN_FLOWS)
+    )
+    if end:
+        stmt = stmt.where(MoneyFlow.day <= end)
+    return dict(db.execute(stmt.group_by(MoneyFlow.day)).all())
+
+
 def free_stock(db: Session, day: date) -> dict[int, int]:
     reserved = (
         select(TravelOrder.room_id, func.count())
         .where(TravelOrder.depart_date == day, TravelOrder.status.not_in(["cancelled", "refunded"]))
         .group_by(TravelOrder.room_id)
     )
-    return {rid: n for rid, n in db.execute(reserved)}
+    from app.models.operations import OPEN_FLOWS, MoneyFlow
+
+    result = {rid: n for rid, n in db.execute(reserved)}
+    held = (
+        select(MoneyFlow.room_id, func.count())
+        .where(MoneyFlow.day == day, MoneyFlow.state.in_(OPEN_FLOWS))
+        .group_by(MoneyFlow.room_id)
+    )
+    for rid, n in db.execute(held):
+        result[rid] = result.get(rid, 0) + n
+    return result
 
 
 def nightly_price(room: Room, day: date, night: RoomNight | None = None) -> Decimal:
@@ -298,6 +320,11 @@ def detail(db: Session, user: User, order: TravelOrder) -> dict:
             "contact_name": traveler.nickname[:1] + "**",
             "contact_phone": redact(traveler.phone),
             "paid_at": order.paid_at,
+            "payment_channel": db.scalar(
+                select(MoneyFlow.channel).where(
+                    MoneyFlow.order_id == order.id, MoneyFlow.kind == "pay", MoneyFlow.state == "success"
+                )
+            ),
             "policy": terms,
             "balance": float(remaining),
             "blocked": blocked,

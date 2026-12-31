@@ -1,0 +1,25 @@
+{
+  "name": "行屿旅行",
+  "appid": "",
+  "description": "游客旅行助理",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "vueVersion": "3",
+  "uniStatistics": { "enable": false },
+  "app-plus": {
+    "usingComponents": true,
+    "compilerVersion": 3,
+    "nvueStyleCompiler": "uni-app",
+    "distribute": {
+      "android": { "permissions": ["<uses-permission android:name=\"android.permission.INTERNET\"/>"] },
+      "ios": {}
+    }
+  },
+  "mp-weixin": {
+    "appid": "",
+    "usingComponents": true,
+    "setting": { "es6": true, "minified": true, "urlCheck": true }
+  },
+  "h5": { "router": { "mode": "hash", "base": "/h5/" } }
+}

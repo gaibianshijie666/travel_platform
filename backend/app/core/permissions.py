@@ -23,6 +23,8 @@ ROLES = {
             "documents:write",
             "audit:read",
             "users:manage",
+            "merchants:review",
+            "system:manage",
         ],
     ),
 }

@@ -45,6 +45,25 @@ async function analyze() {
     if (seq === token) busy.value = false
   }
 }
+const exporting = ref(false)
+async function download() {
+  if (!result.value || exporting.value) return
+  exporting.value = true
+  try {
+    const plan = result.value.analysis.plan
+    const resp = await request('/stats/export?' + params(plan), { stream: true })
+    const url = URL.createObjectURL(await resp.blob())
+    const a = document.createElement('a')
+    a.download = '经营报表-' + plan.start + '至' + plan.end + '.xlsx'
+    a.href = url
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    exporting.value = false
+  }
+}
 function lastMonth() {
   const d = new Date(today.slice(0, 8) + '01T12:00:00Z')
   d.setUTCDate(0)
@@ -68,7 +87,13 @@ function adjust(update) {
         <p>点击指标查看分组结果。金额以人民币计，数据来自模拟订单。</p>
       </div>
       <div class="actions">
-        <el-button @click="lastMonth">上月</el-button
+        <el-button
+          type="primary"
+          :loading="exporting"
+          :disabled="!result || busy || !!error"
+          @click="download"
+          >导出 Excel</el-button
+        ><el-button @click="lastMonth">上月</el-button
         ><el-button @click="adjust({ start: today.slice(0, 8) + '01', end: today })">本月</el-button>
       </div>
     </div>

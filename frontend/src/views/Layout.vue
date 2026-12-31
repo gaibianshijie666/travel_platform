@@ -14,6 +14,10 @@ import {
   post,
   changing,
 } from '../api/client.js'
+import GuestImage from '../components/GuestImage.vue'
+import { defineAsyncComponent } from 'vue'
+const SmsRecovery = defineAsyncComponent(() => import('../components/SmsRecovery.vue'))
+const binding = ref(false)
 import ActionConfirm from '../components/ActionConfirm.vue'
 
 const route = useRoute(),
@@ -134,13 +138,25 @@ async function openCard(id) {
         </div>
       </div>
       <footer class="row">
-        <span class="avatar">{{ state.user?.name[0] }}</span>
+        <GuestImage
+          v-if="state.user?.avatar_url"
+          :src="state.user.avatar_url"
+          alt="我的头像"
+          avatar
+          style="width: 32px; height: 32px"
+        />
+        <span class="avatar" v-else>{{ state.user?.name[0] }}</span>
         <div class="grow">
           <strong class="display-name" :title="state.user?.name">{{ state.user?.name }}</strong>
           <div class="small muted">
             {{ state.user?.role_name }}{{ state.user?.scope_city ? ' · ' + state.user.scope_city : '' }}
           </div>
         </div>
+        <el-tooltip v-if="state.user?.can_change_password && can('orders:own')" content="绑定手机">
+          <button class="icon-button" aria-label="绑定手机" @click="binding = true">
+            <Icon name="connect" />
+          </button>
+        </el-tooltip>
         <el-tooltip v-if="state.user?.can_change_password" content="修改密码" placement="top">
           <button class="icon-button" aria-label="修改密码" @click="openPassword">
             <Icon name="lock" />
@@ -164,10 +180,10 @@ async function openCard(id) {
             <template #reference
               ><button class="mode" :aria-label="mode">
                 <i></i><span class="long-name">{{ mode }}</span
-                ><span class="short-name">{{ state.mode.model ? 'DeepSeek Flash' : mode }}</span
+                ><span class="short-name">{{ state.mode.model ? state.mode.model_id : mode }}</span
                 ><Icon name="down" :size="12" /></button
             ></template>
-            <strong>{{ state.mode.model ? 'DeepSeek V4.1 Flash · 思考已关闭' : '规则演示' }}</strong>
+            <strong>{{ state.mode.model ? state.mode.model + ' · 思考已关闭' : '规则演示' }}</strong>
             <p>
               {{
                 state.mode.model
@@ -178,7 +194,13 @@ async function openCard(id) {
             <p>检索向量 · {{ state.mode.embedding || '暂未获取索引信息' }}</p>
             <p>关键词检索 · BM25</p>
             <p>候选排序 · {{ state.mode.reranker ? 'BGE-Reranker-Base' : 'RRF 融合' }}</p>
-            <p>订单及资金均为模拟数据。</p>
+            <p>
+              {{
+                state.mode.payment_mode === 'live'
+                  ? '启用渠道支付，请核对金额与订单。'
+                  : '订单及资金均为模拟数据。'
+              }}
+            </p>
           </el-popover>
           <button class="pending-link" aria-label="待确认事项" @click="showInbox">
             <Icon name="bell" :size="20" /><span>待确认</span
@@ -186,6 +208,10 @@ async function openCard(id) {
           </button>
         </div>
       </header>
+      <div v-if="state.mode.notice" class="notice warm" role="status">{{ state.mode.notice }}</div>
+      <el-dialog v-model="binding" title="绑定手机" width="420px" append-to-body destroy-on-close>
+        <SmsRecovery v-if="binding" bind @done="binding = false" />
+      </el-dialog>
       <main class="main" id="main-content">
         <router-view />
       </main>
@@ -383,7 +409,22 @@ footer {
   margin: 0 16px;
   padding: 17px 4px;
   border-top: 1px solid var(--line);
-  gap: 11px;
+  gap: 4px;
+}
+footer .icon-button {
+  flex: none;
+  width: 29px;
+  height: 34px;
+  padding: 4px;
+}
+footer .grow {
+  padding-left: 4px;
+  min-width: 0;
+}
+footer .small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .avatar {
   width: 37px;

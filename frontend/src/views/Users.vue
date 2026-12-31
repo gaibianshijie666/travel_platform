@@ -11,6 +11,8 @@ const cities = computed(() => [...new Set(state.destinations.map((d) => d.city))
 const names = {
   'orders:own': '本人订单',
   'hotels:book': '模拟预订',
+  'system:manage': '系统管理',
+  'merchants:review': '商家审批与对账',
   'inventory:manage': '酒店房型与房价库存管理',
   'actions:confirm': '确认本人操作',
   'orders:manage': '订单管理',
@@ -40,7 +42,7 @@ async function save() {
   try {
     await request('/admin/users/' + editing.value.id, {
       method: 'PUT',
-      body: { ...form, scope_city: form.role === 'operator' ? form.scope_city : '' },
+      body: { ...form, scope_city: !['traveler', 'admin'].includes(form.role) ? form.scope_city : '' },
     })
     editing.value = null
     ElMessage.success('账号权限已保存')
@@ -104,7 +106,7 @@ onMounted(load)
               :value="r.code"
             /> </el-select
         ></label>
-        <label v-if="form.role === 'operator'" class="field"
+        <label v-if="!['traveler', 'admin'].includes(form.role)" class="field"
           ><span>授权城市</span
           ><el-select v-model="form.scope_city" clearable placeholder="全部城市" aria-label="授权城市">
             <el-option v-for="c in cities" :key="c" :label="c" :value="c" /> </el-select

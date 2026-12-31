@@ -355,7 +355,7 @@ def casual(state: dict) -> dict:
             suggestions=["查我的订单", "找大理 400 元以内的酒店", "大理怎么玩"],
         )
     ctx["last"] = "chitchat"
-    if settings.llm_api_key:
+    if settings.model_available:
         try:
             stream = llm.chat(
                 [

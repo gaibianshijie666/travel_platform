@@ -30,6 +30,14 @@ def initialize(*, expanded: bool = False) -> None:
             # 旧演示库的内置运营和管理角色保留原权限，补齐房态管理。
             for role in db.scalars(select(Role).where(Role.code.in_(["operator", "admin"]))):
                 if (
+                    role.code == "admin"
+                    and isinstance(role.permissions, list)
+                    and "users:manage" in role.permissions
+                ):
+                    role.permissions = list(
+                        dict.fromkeys([*role.permissions, "merchants:review", "system:manage"])
+                    )
+                if (
                     isinstance(role.permissions, list)
                     and "orders:manage" in role.permissions
                     and "inventory:manage" not in role.permissions

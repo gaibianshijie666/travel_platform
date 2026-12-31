@@ -6,10 +6,12 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.common import BusinessError, money, now, redact, today
 from app.core.db import transaction
 from app.core.permissions import PermissionDenied, check_permission, current
 from app.core.policy import effective, evaluate, select_policy
+from app.engines import guest
 from app.engines.biz import service
 from app.models import (
     AuditLog,
@@ -27,6 +29,7 @@ from app.models import (
     TravelOrder,
     User,
 )
+from app.models.operations import MoneyFlow
 
 LABELS = {
     "book_room": "模拟预订",
@@ -39,11 +42,13 @@ LABELS = {
 PROCESS = {"start_refund", "finish_refund", "reject_refund"}
 
 
-def authorize(user: User, kind: str) -> None:
+def authorize(user: User, kind: str, *, merchant: bool = False) -> None:
     if kind not in LABELS:
         raise BusinessError("不支持该操作。")
     check_permission(user, "actions:confirm")
-    if kind in PROCESS:
+    if merchant and kind not in PROCESS:
+        raise PermissionDenied("商家只能处理本店退款。")
+    if kind in PROCESS and not merchant:
         check_permission(user, "refunds:process")
     if kind == "book_room":
         check_permission(user, "hotels:book")
@@ -61,9 +66,13 @@ def snapshot(
     day: date | None = None,
     amount: Decimal | str | None = None,
     refund_id: int | None = None,
+    merchant: bool = False,
+    coupon_id: int | None = None,
 ) -> dict:
     """只从标识重新计算。来自浏览器或模型的报价、用户 ID 和政策版本均不可信。"""
-    authorize(user, kind)
+    authorize(user, kind, merchant=merchant)
+    if coupon_id and kind != "book_room":
+        raise BusinessError("优惠券只能用于预订。")
     if kind == "book_room":
         if not day or not room_id:
             raise BusinessError("请选择入住日期和房型。")
@@ -85,14 +94,30 @@ def snapshot(
         if service.free_stock(db, day).get(room.id, 0) >= service.nightly_stock(room, night):
             raise BusinessError("该房型当日已订满，请更换日期或房型。")
         price = service.nightly_price(room, day, night)
+        quote = guest.quote_coupon(db, user.id, coupon_id, hotel, price, lock=True)
+        price = quote["payable"]
         names = None
         extra = {
             "app_user_id": user.app_user_id,
             "price": str(price),
             "impact": f"模拟支付 ¥{price:.2f}，一间一晚，不会产生实际扣款。",
         }
+        if coupon_id:
+            extra.update(
+                coupon_id=coupon_id,
+                coupon_name=quote["coupon_name"],
+                discount=str(quote["discount"]),
+                original_price=str(price + quote["discount"]),
+            )
+        if settings.payment_mode == "live":
+            extra.update(live=True, impact=f"确认后需扫码支付 ¥{price:.2f}，支付成功才会生成订单。")
     else:
-        order = service.require_order(db, user, order_id=order_id, lock=True)
+        if merchant:
+            from app.engines.merchants import merchant_order
+
+            order = merchant_order(db, user, order_id, lock=True)
+        else:
+            order = service.require_order(db, user, order_id=order_id, lock=True)
         names = db.get(OrderNames, order.id)
         day = order.depart_date
         room = db.get(Room, order.room_id)
@@ -109,6 +134,8 @@ def snapshot(
             "app_user_id": order.app_user_id,
             "balance": str(remaining),
         }
+        if merchant:
+            extra["merchant"] = True
         if kind in PROCESS:
             item = next((r for r in records if r.id == refund_id), None)
             if not item or item.status != ("processing" if kind == "finish_refund" else "applied"):
@@ -129,6 +156,18 @@ def snapshot(
                     "finish_refund": "记录模拟到账，不会向真实账户转账。",
                 }[kind],
             )
+            if kind == "finish_refund":
+                source = db.scalar(
+                    select(MoneyFlow).where(
+                        MoneyFlow.order_id == order.id, MoneyFlow.kind == "pay", MoneyFlow.state == "success"
+                    )
+                )
+                if source:
+                    extra.update(
+                        live=True,
+                        channel=source.channel,
+                        impact=f"将通过原支付渠道提交真实退款 ¥{item.amount:.2f}。",
+                    )
         else:
             if order.status not in ("paid", "partial_refund") or remaining <= 0:
                 raise BusinessError("当前订单状态不支持取消或退款。")
@@ -162,11 +201,17 @@ def snapshot(
     }
 
 
+def action_label(kind, params):
+    if params.get("live"):
+        return "预订并支付" if kind == "book_room" else "原路退款"
+    return LABELS[kind]
+
+
 def public_card(action: PendingAction) -> dict:
     return {
         "action_id": action.id,
         "action_type": action.action_type,
-        "label": LABELS[action.action_type],
+        "label": action_label(action.action_type, action.params),
         "summary": action.summary,
         "status": action.status,
         "created_at": action.created_at.isoformat(),
@@ -253,7 +298,7 @@ def prepare(
 ) -> dict:
     with transaction() as db:
         user = current(db, uid, lock=True)
-        authorize(user, kind)
+        authorize(user, kind, merchant=kwargs.get("merchant", False))
         session = get_session(db, user, session_id)
         if turn_id:
             turn = db.get(ChatTurn, turn_id)
@@ -276,7 +321,7 @@ def prepare(
             params=params,
             status="created",
             expires_at=now() + timedelta(minutes=10),
-            summary=f"{LABELS[kind]} · {params['hotel_name']} · ¥{amount}",
+            summary=f"{action_label(kind, params)} · {params['hotel_name']} · ¥{amount}",
         )
         db.add(action)
         db.flush()
@@ -305,7 +350,10 @@ def _execute(db: Session, action: PendingAction, params: dict) -> dict:
         db.flush()
         db.add(OrderNames(order_id=order.id, hotel_name=params["hotel_name"], room_name=params["room_name"]))
         action.order_id = order.id
-        message = "模拟预订成功，已加入我的订单。"
+        if params.get("coupon_id"):
+            guest.hold_coupon(db, action.user_id, params["coupon_id"], order.id, params["discount"])
+            guest.redeem_coupon(db, order.id)
+        message = "支付成功，已加入我的订单。" if params.get("live") else "模拟预订成功，已加入我的订单。"
     else:
         order = db.get(TravelOrder, action.order_id)
         order.revision += 1
@@ -321,7 +369,11 @@ def _execute(db: Session, action: PendingAction, params: dict) -> dict:
                 item.status, item.processed_at = "refunded", at
                 if order.status != "cancelled":
                     order.status = "refunded" if item.amount == Decimal(params["balance"]) else "partial_refund"
-                message = f"已记录模拟到账 ¥{item.amount:.2f}。"
+                message = (
+                    f"原路退款成功 ¥{item.amount:.2f}。"
+                    if params.get("live")
+                    else f"已记录模拟到账 ¥{item.amount:.2f}。"
+                )
         else:
             item = OrderRefund(
                 order_id=order.id,
@@ -364,7 +416,12 @@ def load_card(db: Session, user: User, action_id: int) -> PendingAction:
     )
     if not action or db.get(ChatSession, action.session_id).auth_version != user.auth_version:
         raise PermissionDenied("这张确认卡不属于当前账号或权限已变化。")
-    authorize(user, action.action_type)
+    merchant = action.params.get("merchant", False)
+    authorize(user, action.action_type, merchant=merchant)
+    if merchant:
+        from app.engines.merchants import merchant_order
+
+        merchant_order(db, user, action.order_id)
     if action.status == "created" and action.expires_at <= now():
         close_card(db, action, "expired", "确认已超过 10 分钟，请重新核对价格和条款。")
     return action
@@ -392,6 +449,8 @@ def confirm(uid: int, action_id: int, decision: str) -> dict:
                 day=date.fromisoformat(p["depart_date"]),
                 amount=p.get("refund_amount"),
                 refund_id=p.get("refund_id"),
+                coupon_id=p.get("coupon_id"),
+                merchant=p.get("merchant", False),
             )
         except BusinessError as exc:
             return close_card(db, action, "invalidated", str(exc))
@@ -401,4 +460,6 @@ def confirm(uid: int, action_id: int, decision: str) -> dict:
             )
         if action.expires_at <= now():
             return close_card(db, action, "expired", "确认已过期，请重新核对。")
+        if fresh.get("live"):
+            raise BusinessError("请在收银台完成渠道确认。")
         return _execute(db, action, fresh)
