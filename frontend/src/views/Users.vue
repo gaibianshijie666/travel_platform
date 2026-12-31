@@ -11,6 +11,7 @@ const cities = computed(() => [...new Set(state.destinations.map((d) => d.city))
 const names = {
   'orders:own': '本人订单',
   'hotels:book': '模拟预订',
+  'inventory:manage': '酒店房型与房价库存管理',
   'actions:confirm': '确认本人操作',
   'orders:manage': '订单管理',
   'refunds:process': '处理退款',

@@ -8,11 +8,15 @@ from app.models import TravelOrder, User
 
 ROLES = {
     "traveler": ("游客", ["orders:own", "actions:confirm", "hotels:book"]),
-    "operator": ("运营人员", ["orders:manage", "actions:confirm", "refunds:process", "reports:read"]),
+    "operator": (
+        "运营人员",
+        ["orders:manage", "inventory:manage", "actions:confirm", "refunds:process", "reports:read"],
+    ),
     "admin": (
         "管理员",
         [
             "orders:manage",
+            "inventory:manage",
             "actions:confirm",
             "refunds:process",
             "reports:read",

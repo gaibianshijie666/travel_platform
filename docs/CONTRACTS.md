@@ -92,3 +92,10 @@ sequenceDiagram
 - POST /api/auth/register 仅在演示模式开放且允许注册时创建个人游客账号，接收 username、name、password。POST /api/auth/password 需要当前密码与新密码，修改后重新登录。共享演示账号不开放改密。
 - GET、PUT、DELETE /api/trips/preferences 分别查询、保存和清除当前账号偏好。GET、POST /api/trips/favorites 查看列表或收藏；GET、DELETE /api/trips/favorites/{id} 仅对本人收藏生效。
 - POST /api/routes/driving 只接受 stops 中 2 至 3 个同城目录地点名，返回 line、legs、km 和 minutes。GET /api/rag/graph 接受 start、topic、relation，返回关系路径、文档引用、城市与兴趣目录。
+
+
+## 酒店管理接口
+
+角色需要 inventory:manage 权限。GET /api/inventory/hotels 接受 day、city、keyword，返回授权城市、酒店及其房型的基础配置、当日价、库存、已售、可售、上下架和修订号。POST /api/inventory/hotels 新建酒店，PUT /api/inventory/hotels/{id} 更新酒店。POST /api/inventory/hotels/{id}/rooms 新建房型，PUT /api/inventory/rooms/{id} 更新房型。下架使用 active=false，无物理删除接口。
+
+PUT /api/inventory/rooms/{id}/calendar 接受 start、end、revision 和可选 price、stock。日期含首尾，省略字段维持原值，显式 null 恢复默认。所有更新均要求对应对象的最新 revision。冲突时应重新读取，不能盲目重发。写入成功返回 id 和新 revision。

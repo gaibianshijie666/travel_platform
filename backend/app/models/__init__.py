@@ -1,5 +1,6 @@
 from app.models.base import Base
 from app.models.business import AppUser, Hotel, OrderRefund, Room, TravelOrder
+from app.models.inventory import HotelSale, OrderNames, RoomNight, RoomSale
 from app.models.platform import (
     AuditLog,
     ChatSession,
@@ -15,6 +16,10 @@ from app.models.platform import (
 from app.models.travel import SavedTrip, TravelPreference
 
 __all__ = [
+    "HotelSale",
+    "OrderNames",
+    "RoomNight",
+    "RoomSale",
     "SavedTrip",
     "TravelPreference",
     "Base",
