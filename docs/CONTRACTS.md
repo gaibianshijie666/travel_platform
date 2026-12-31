@@ -7,7 +7,7 @@
 - /api/auth/login 签发登录令牌。其他业务请求传 Authorization Bearer 令牌，按数据库中当前角色和城市重新校验。游客账号只绑定一位旅客。订单号、聊天中提及的姓名和手机号都不能授予权限。
 - /api/chat/stream 接收 message、可选的 session_id 和 request_id。按事件 session、token、citation / chart / action / data、done 返回，中途断开可从会话列表重读。request_id 以账号为作用域，同一请求编号和相同内容回放已有结果。普通问候直接转发模型流。知识与办理结果经过校验后分段发送。流式回答需要更正时可能出现 replace，异常时出现 error。
 - /api/business 提供酒店和订单查询、办理预览。经办人只能确认自己的卡片。对话及管理页调用同一套预览与确认服务。GET /api/chat/actions/{id} 可核对结果，POST /api/chat/actions/{id}/confirm 的 decision 只接受 confirm 或 reject。
-- /api/documents 接收 UTF-8 Markdown，按版本保存原文和范围。重建时先构造新的关键词与向量索引，核对文档版本、切片标识和数量，再切换当前版本。历史订单按下单时的条款与版本核对。
+- /api/documents 接收 UTF-8 Markdown、.docx 与文字 PDF，按版本保存原文和范围。重建时先构造新的关键词与向量索引，核对文档版本、切片标识和数量，再切换当前版本。历史订单按下单时的条款与版本核对。
 - /api/askdata 与 /api/stats 共用指标和日期定义。模型只能选择允许的指标、维度与筛选条件。服务端生成参数化查询并经只读连接执行，结果含统计口径、行数据和同源图表。
 - /api/admin 管理账号授权并按时间、订单查询审计。审计以操作者、会话、动作、订单关联，不记录原始口令、手机号或自由输入的退款原因。
 
@@ -85,3 +85,10 @@ sequenceDiagram
 - 同一账号重复提交相同请求编号时回放原结果。若内容或明确指定的会话不一致则返回 409。回执返回 404 时不推断操作已成功或失败，应先核对会话、待办和订单。权限变化后旧回执仍会执行会话版本校验。
 - 失败与超时均保留已有确认卡和业务结果。首字计时仅用于观测，计时写入失败或客户端早退时可以为空。
 - GET /api/auth/mode 的 embedding 展示当前发布代的编码器。POST /api/documents 和 POST /api/documents/rebuild 返回 reused_vectors，后者为全量重建，固定为 0。
+
+
+## 增强版接口
+
+- POST /api/auth/register 仅在演示模式开放且允许注册时创建个人游客账号，接收 username、name、password。POST /api/auth/password 需要当前密码与新密码，修改后重新登录。共享演示账号不开放改密。
+- GET、PUT、DELETE /api/trips/preferences 分别查询、保存和清除当前账号偏好。GET、POST /api/trips/favorites 查看列表或收藏；GET、DELETE /api/trips/favorites/{id} 仅对本人收藏生效。
+- POST /api/routes/driving 只接受 stops 中 2 至 3 个同城目录地点名，返回 line、legs、km 和 minutes。GET /api/rag/graph 接受 start、topic、relation，返回关系路径、文档引用、城市与兴趣目录。

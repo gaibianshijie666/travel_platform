@@ -19,6 +19,13 @@ export const pages = [
     component: () => import('../views/Trips.vue'),
   },
   {
+    path: 'graph',
+    name: 'graph',
+    title: '地点图谱',
+    icon: 'connect',
+    component: () => import('../views/Graph.vue'),
+  },
+  {
     path: 'hotels',
     name: 'hotels',
     title: '找酒店',

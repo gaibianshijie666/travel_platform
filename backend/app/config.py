@@ -25,9 +25,14 @@ class Settings(BaseSettings):
     llm_model: Literal["deepseek-flash"] = "deepseek-flash"
     vector_store: Literal["chroma", "sql"] = "chroma"
     embedding_backend: Literal["auto", "features", "bge-m3"] = "auto"
+    allow_registration: bool = True
+    reranker_backend: Literal["auto", "off", "bge-base"] = "auto"
+    reranker_dir: Path = ROOT.parent / ".local" / "bge-reranker-base"
+    routing_url: str = "https://router.project-osrm.org"
     bge_dir: Path = ROOT.parent / ".local" / "bge-m3"
 
     def model_post_init(self, __context: object) -> None:
+        self.reranker_dir = (ROOT / self.reranker_dir).resolve()
         self.bge_dir = (ROOT / self.bge_dir).resolve()
         if self.embedding_backend == "auto":
             ready = all((self.bge_dir / f).is_file() for f in ("model_int8.onnx", "tokenizer.json"))

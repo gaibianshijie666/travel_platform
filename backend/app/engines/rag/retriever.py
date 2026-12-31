@@ -1,34 +1,51 @@
-"""限定版本和对象 → 双路召回 → 按排名倒数融合。"""
+"""先限定资料范围，再用 BM25 和向量召回、RRF 融合及可选交叉编码精排。"""
 
 import logging
+import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core.common import BusinessError, today
 from app.core.policy import effective
-from app.engines.rag import guides, store
+from app.engines.rag import guides, rerank, store
 from app.models import Chunk, Document, Hotel, Keyword, KnowledgeIndex
 
 log = logging.getLogger(__name__)
 MODES = {"keyword", "vector", "hybrid"}
 
 
-def _keyword_rank(db: Session, generation: str, docs: list[int], query: str) -> list[int]:
-    weight = func.sum(Keyword.weight)
+def _keyword_rank(db: Session, generation: str, docs: list[int], query: str) -> dict[int, float]:
+    """在本次可见片段内计算 BM25。倒排表已有标题三倍、单词频次封顶 8 的权重。"""
     words = list(dict.fromkeys(store.tokens(query)))[:120]
-    stmt = (
-        select(Chunk.id)
-        .join(Keyword)
-        .where(Chunk.generation == generation, Chunk.document_id.in_(docs), Keyword.term.in_(words))
-        .group_by(Chunk.id)
-        .order_by(weight.desc(), Chunk.id)
-        .limit(12)
-    )
-    return list(db.scalars(stmt))
+    if not words:
+        return {}
+    scope = (Chunk.generation == generation, Chunk.document_id.in_(docs))
+    # MySQL SUM(INT) 经 PyMySQL 返回 Decimal，转回整数后再计算浮点分数。
+    lengths = {
+        key: int(total)
+        for key, total in db.execute(
+            select(Chunk.id, func.sum(Keyword.weight)).join(Keyword).where(*scope).group_by(Chunk.id)
+        )
+    }
+    if not lengths:
+        return {}
+    postings = db.execute(
+        select(Keyword.term, Chunk.id, Keyword.weight).join(Chunk).where(*scope, Keyword.term.in_(words))
+    ).all()
+    n = len(lengths)
+    avgdl = sum(lengths.values()) / n
+    frequencies = Counter(term for term, _, _ in postings)
+    idf = {term: math.log1p((n - df + 0.5) / (df + 0.5)) for term, df in frequencies.items()}
+    scores = defaultdict(float)
+    k1, b = 1.2, 0.75
+    for term, key, tf in postings:
+        norm = k1 * (1 - b + b * lengths[key] / avgdl)
+        scores[key] += idf[term] * tf * (k1 + 1) / (tf + norm)
+    return dict(sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:12])
 
 
 def _vector_rank(db: Session, index: KnowledgeIndex, docs: list[int], query: str) -> dict[int, float]:
@@ -45,7 +62,6 @@ def _vector_rank(db: Session, index: KnowledgeIndex, docs: list[int], query: str
     rows = db.execute(
         select(Chunk.id, Chunk.vector).where(Chunk.generation == index.generation, Chunk.document_id.in_(docs))
     )
-    import math
 
     norm = math.hypot(*vec)
 
@@ -113,10 +129,12 @@ def retrieve(
     if not docs:
         return [], ""
     rankings = []
+    lexical = {}
     similarities = {}
     note = ""
     if mode != "vector":
-        rankings.append(_keyword_rank(db, index.generation, list(docs), query))
+        lexical = _keyword_rank(db, index.generation, list(docs), query)
+        rankings.append(list(lexical))
     if mode != "keyword":
         try:
             similarities = _vector_rank(db, index, list(docs), query)
@@ -133,12 +151,16 @@ def retrieve(
     by_id = {
         c.id: c
         for c in db.scalars(
-            select(Chunk).where(Chunk.id.in_(scores.keys()), Chunk.generation == index.generation)
+            select(Chunk)
+            .options(defer(Chunk.vector))
+            .where(
+                Chunk.id.in_(scores.keys()), Chunk.generation == index.generation, Chunk.document_id.in_(docs)
+            )
         )
     }
     seen = set()
     items = []
-    ranked = sorted(scores, key=lambda k: (-scores[k], k))
+    ranked = sorted(by_id, key=lambda k: (-scores[k], k))
     if (
         mode == "hybrid"
         and similarities
@@ -146,8 +168,8 @@ def retrieve(
         and any(key in by_id and docs[by_id[key].document_id].source == guides.SOURCE for key in ranked[:3])
     ):
         # 为语义首选保留位置，降低同一篇地点手记的相邻段落挤占前三名的概率。
-        strongest = next(iter(similarities))
-        if strongest not in ranked[:2]:
+        strongest = next((key for key in similarities if key in by_id), None)
+        if strongest is not None and strongest not in ranked[:2]:
             ranked.remove(strongest)
             ranked.insert(1, strongest)
         first = []
@@ -159,12 +181,63 @@ def retrieve(
                 if len(first) == 3:
                     break
         ranked = first + [k for k in ranked if k not in first]
+    # 只有通过范围校验并去重后的片段才可送入模型。合同原文优先，模型永远不能替换订单版本。
+    unique = []
     for key in ranked:
-        chunk = by_id.get(key)
-        if not chunk or chunk.document_id not in docs or chunk.content in seen:
-            continue
+        if by_id[key].content not in seen:
+            unique.append(key)
+            seen.add(by_id[key].content)
+    ranked = unique
+    logits = {}
+    if mode == "hybrid" and ranked:
+        # 对明确点名的地点及属性，优先匹配该地点手记内的对应小节，避免同名片段混淆。
+        sections = {
+            "游览时长": "游览时长|几分钟|多少分钟|多久|几个小时|多长时间",
+            "活动预算": "活动预算|活动预留|多少钱|费用|花费",
+            "看点": "有什么看点|看什么|值得看",
+            "体验建议": "体验建议|游览建议",
+        }
+        section = next((label for label, pattern in sections.items() if re.search(pattern, query)), None)
+
+        def exact(key):
+            chunk = by_id[key]
+            doc = docs[chunk.document_id]
+            return (
+                section
+                and doc.source == guides.SOURCE
+                and doc.name.endswith("游览手记")
+                and doc.name.removesuffix("游览手记") in query
+                and chunk.heading_path.endswith(" / " + section)
+            )
+
+        if section and not policy_question:
+            ranked.sort(key=lambda k: not exact(k))
+        contracts = {
+            key
+            for key in ranked
+            if docs[by_id[key].document_id].policy_code and by_id[key].heading_path.endswith(" / 退订条款")
+        }
+        if contracts:
+            ranked.sort(key=lambda k: k not in contracts)
+        if rerank.enabled(index.embedding):
+            candidates = ranked[: rerank.CANDIDATES]
+            passages = [f"{by_id[k].heading_path}\n{by_id[k].content}" for k in candidates]
+            try:
+                logits = dict(zip(candidates, rerank.scores(query, passages), strict=True))
+                ordered = sorted(candidates, key=lambda k: (k not in contracts, not exact(k), -logits[k]))
+                # 交叉编码可能过度偏好同一篇短手记。长尾问题保留向量首选，合同顺序不变。
+                if not policy_question and not contracts:
+                    best_vector = next((k for k in similarities if k in logits), None)
+                    if best_vector is not None and best_vector not in ordered[:3]:
+                        ordered.remove(best_vector)
+                        ordered.insert(2, best_vector)
+                ranked[: len(candidates)] = ordered
+            except Exception as exc:
+                log.warning("Reranking unavailable (%s)", type(exc).__name__)
+                note += "本地精排暂不可用，已保留原召回顺序。"
+    for key in ranked:
+        chunk = by_id[key]
         doc = docs[chunk.document_id]
-        seen.add(chunk.content)
         items.append(
             {
                 "index": len(items) + 1,
@@ -177,6 +250,8 @@ def retrieve(
                 "line": chunk.line,
                 "snippet": chunk.content,
                 "score": round(scores[key], 6),
+                "bm25_score": round(lexical[key], 6) if key in lexical else None,
+                "rerank_score": round(logits[key], 6) if key in logits else None,
                 "semantic_similarity": (
                     round(similarities[key], 5)
                     if index.embedding == store.BGE_MODEL and key in similarities

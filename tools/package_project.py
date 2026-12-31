@@ -10,6 +10,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     ".gitignore",
+    ".dockerignore",
+    "Dockerfile",
+    "compose.yaml",
+    "启动Docker演示.cmd",
+    "停止Docker演示.cmd",
+    "backend/requirements-linux.lock",
     ".ignore",
     "README.md",
     "start.py",

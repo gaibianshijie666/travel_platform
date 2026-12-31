@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ElMessage from 'element-plus/es/components/message/index.mjs'
 import { pages, titleOf } from '../router/index.js'
 import {
   state,
@@ -10,6 +11,7 @@ import {
   refreshWorkspace,
   refreshActions,
   request,
+  post,
   changing,
 } from '../api/client.js'
 import ActionConfirm from '../components/ActionConfirm.vue'
@@ -21,6 +23,38 @@ const menu = ref(false),
   loading = ref(false)
 const nav = computed(() => pages.filter((p) => !p.permission || can(p.permission)))
 const mode = computed(() => state.mode.model || '规则演示')
+const editPassword = ref(false),
+  currentPassword = ref(''),
+  newPassword = ref(''),
+  repeatPassword = ref(''),
+  saving = ref(false),
+  passwordError = ref('')
+function openPassword() {
+  editPassword.value = true
+  menu.value = false
+}
+function resetPasswords() {
+  currentPassword.value = newPassword.value = repeatPassword.value = passwordError.value = ''
+}
+async function changePassword() {
+  if (saving.value) return
+  if (!currentPassword.value) return (passwordError.value = '请输入当前密码。')
+  if (newPassword.value.trim().length < 8) return (passwordError.value = '新密码至少需要 8 个字符。')
+  if (newPassword.value !== repeatPassword.value) return (passwordError.value = '两次输入的新密码不一致。')
+  saving.value = true
+  passwordError.value = ''
+  try {
+    await post('/auth/password', { current_password: currentPassword.value, new_password: newPassword.value })
+    resetPasswords()
+    editPassword.value = false
+    logout()
+    ElMessage.success('密码已修改，请使用新密码登录。')
+  } catch (e) {
+    passwordError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
 const cardOpen = computed({
   get: () => !!state.activeCard,
   set: (val) => {
@@ -102,11 +136,16 @@ async function openCard(id) {
       <footer class="row">
         <span class="avatar">{{ state.user?.name[0] }}</span>
         <div class="grow">
-          <strong>{{ state.user?.name }}</strong>
+          <strong class="display-name" :title="state.user?.name">{{ state.user?.name }}</strong>
           <div class="small muted">
             {{ state.user?.role_name }}{{ state.user?.scope_city ? ' · ' + state.user.scope_city : '' }}
           </div>
         </div>
+        <el-tooltip v-if="state.user?.can_change_password" content="修改密码" placement="top">
+          <button class="icon-button" aria-label="修改密码" @click="openPassword">
+            <Icon name="lock" />
+          </button>
+        </el-tooltip>
         <el-tooltip content="退出登录" placement="top">
           <button class="icon-button" aria-label="退出登录" @click="logout"><Icon name="logout" /></button>
         </el-tooltip>
@@ -137,6 +176,8 @@ async function openCard(id) {
               }}
             </p>
             <p>检索向量 · {{ state.mode.embedding || '暂未获取索引信息' }}</p>
+            <p>关键词检索 · BM25</p>
+            <p>候选排序 · {{ state.mode.reranker ? 'BGE-Reranker-Base' : 'RRF 融合' }}</p>
             <p>订单及资金均为模拟数据。</p>
           </el-popover>
           <button class="pending-link" aria-label="待确认事项" @click="showInbox">
@@ -149,6 +190,55 @@ async function openCard(id) {
         <router-view />
       </main>
     </section>
+    <el-dialog
+      title="修改密码"
+      v-model="editPassword"
+      width="420px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!saving"
+      :show-close="!saving"
+      destroy-on-close
+      @closed="resetPasswords"
+    >
+      <form class="stack" @submit.prevent="changePassword">
+        <p class="small muted">
+          修改后所有设备需重新登录，未确认的办理申请将失效。已提交的订单和可见对话保留。
+        </p>
+        <input type="hidden" autocomplete="username" :value="state.user?.username" />
+        <label class="field"
+          ><span>当前密码</span
+          ><el-input
+            v-model="currentPassword"
+            show-password
+            type="password"
+            autocomplete="current-password"
+            placeholder="请输入当前密码"
+            maxlength="128"
+        /></label>
+        <label class="field"
+          ><span>新密码</span
+          ><el-input
+            v-model="newPassword"
+            show-password
+            type="password"
+            autocomplete="new-password"
+            placeholder="至少 8 个字符"
+            maxlength="128"
+        /></label>
+        <label class="field"
+          ><span>确认新密码</span
+          ><el-input
+            v-model="repeatPassword"
+            show-password
+            type="password"
+            autocomplete="new-password"
+            placeholder="再次输入新密码"
+            maxlength="128"
+        /></label>
+        <p v-if="passwordError" class="notice bad" role="alert">{{ passwordError }}</p>
+        <el-button type="primary" :loading="saving" native-type="submit">确认修改</el-button>
+      </form>
+    </el-dialog>
     <el-drawer v-model="inbox" title="待确认事项" size="430px">
       <div v-loading="loading" class="stack">
         <button
@@ -186,6 +276,12 @@ async function openCard(id) {
   </div>
 </template>
 <style scoped>
+.display-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .workspace {
   display: grid;
   grid-template-columns: 238px minmax(0, 1fr);

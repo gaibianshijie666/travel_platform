@@ -4,6 +4,14 @@
 
 ![行屿旅行工作台](docs/screens/traveler.png)
 
+## 新功能入口
+
+- 「知识库」支持 Markdown、文字 PDF 和 Word（.docx）。上传后可检查页码、段落或表格行。扫描件请先做 OCR，旧版 .doc 请先转换。PDF、DOCX 每份最多 8 MB，PDF 最多 100 页，提取后正文最多 256 KB、512 个片段。
+- 「地点图谱」可按起点、关系和兴趣筛选。对话里试问“武侯祠附近有什么适合吃小吃的地方？”，点击关系入口核对地点路径和原文。
+- 在「行程规划」主动保存旅行偏好，新的行程和对话会使用这些默认值。输入“不使用偏好”发起新规划可跳过。可清除偏好、收藏行程、查看和移除收藏，或直接按天导出中文 PDF。
+- 在地图上点「查询驾车路线」，按需取得公路里程、估计用时和线路。服务不可用时仍保留直线示意。
+- 登录页可注册个人游客账号。昵称用于界面展示，修改密码后需重新登录。共享演示账号不允许改密。仅供本地演示，请使用虚构资料和独立密码，勿对外开放。
+
 ## 第一次使用
 
 推荐 Windows 和 Python 3.12。解压后双击 **启动项目.cmd**，浏览器会打开 [行屿旅行](http://127.0.0.1:8835/)。首次运行需要联网安装 Python 依赖。交付包内有已构建的前端，直接演示无需安装 Node.js。服务仅监听本机，运行窗口内按 Ctrl+C 停止。
@@ -66,7 +74,31 @@ MySQL 入口按环境变量 `MYSQLD`、系统路径、Windows MySQL 8.4 默认�
 
 在旅行助理中试问“规划成都三日游，两个人预算 1500 元，喜欢亲子和人文”，再说“少一天，节奏轻松一点”。点选日期或地图编号查看对应安排。规划页可排除某站后重新规划，点击查酒店会带入目的地与当天日期。预算包括活动、餐饮和市内转场的演示预留，住宿及往返大交通另计。未核实实时票价、可预约时段或道路通行状况，请按实际情况调整。
 
-地图使用 Leaflet 与 [OpenStreetMap](https://www.openstreetmap.org/copyright)，浏览器会向地图服务请求当前视野的瓦片。无网络时仍可查看编号和示意连线。线路表示游览顺序，距离是参考点之间的直线距离。地点来源和数据边界见[系统设计](docs/系统设计.md)。
+地图使用 Leaflet 与 [OpenStreetMap](https://www.openstreetmap.org/copyright)，浏览器会向地图服务请求当前视野的瓦片。无网络时仍可查看编号和示意连线。时间线以参考点直线距离估算。点击查询会把当日站点坐标发给 [OSRM 演示服务](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server)，返回驾车线路与非实时估计，实际通行请核对地图。ROUTING_URL 可配置自建服务，设为空可关闭。地点来源和数据边界见[系统设计](docs/系统设计.md)。
+
+## 本地精排与图谱
+
+在已安装后端依赖的项目根目录执行以下命令。嵌入和精排分开安装，均使用 CPU 和固定版本的 ONNX 权重，模型在 .local 下，未打入源码包。
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/scripts/install_bge.py
+.\backend\.venv\Scripts\python.exe backend/scripts/install_reranker.py
+```
+
+BGE-M3 生成向量。默认使用 BM25 和向量双路召回，融合后可对前 8 个候选本地精排。RERANKER_BACKEND=auto 仅在当前索引使用 BGE-M3 且精排文件齐备时启用；off 禁用，bge-base 显式启用。精排失败时回退并提示。地点图谱按已生效资料构造，适用于当前五城目录的地点关联问题，不需要额外图数据库。
+
+## Docker 启动
+
+使用 Linux 容器模式的 Docker Desktop。首次构建需要联网。Windows 可双击「启动Docker演示.cmd」，或在项目根目录执行以下命令。
+
+```powershell
+docker compose up -d --build --wait --wait-timeout 240
+docker compose ps
+```
+
+访问 [本机应用](http://127.0.0.1:8835/)。应用仅映射本机端口，SQLite 与 ChromaDB 保存到独立卷 travel-data。与日常版本机数据分开。若端口占用，可在当前 PowerShell 设置 `$env:TRAVEL_PORT='8840'`。使用 `docker compose down` 或「停止Docker演示.cmd」停止，保留数据卷。重建镜像不会同步本机订单或账号。
+
+默认命令不读取 backend/.env，有需要可使用 `docker compose --env-file backend/.env up -d --build --wait`，Windows 启动脚本在文件存在时使用此方式。只向容器传递 compose.yaml 中列出的变量；密钥不会写入镜像。未配置密钥可本地演示。两套模型目录只读挂载；没有权重时默认启用字词基线。Docker 构建使用单独的 Linux x86_64 依赖锁文件。
 
 ## 多指标经营问数
 
@@ -97,6 +129,6 @@ MySQL 入口按环境变量 `MYSQLD`、系统路径、Windows MySQL 8.4 默认�
 - [复验命令和适用边界](docs/复验说明.md) 记录环境、测试入口和限制。
 - `backend/app` 存放 FastAPI 接口、LangGraph 编排和知识检索、联网、问数、行程和订单等模块。`backend/seed_docs` 与 `backend/evaluation` 分别为种子资料和固定题集。
 - `frontend/src` 存放 Vue 3 工作台。`frontend/dist` 为构建产物。开发时在 frontend 目录执行 `npm ci`、`npm run dev`，Vite 默认代理到本机 8835。
-- `python tools/package_project.py --output 交付/行屿旅行-P2-源码与演示.zip` 重新生成交付包。不要直接压缩包含真实配置和演示数据的工作目录。
+- `python tools/package_project.py --output 交付/行屿旅行-增强版-源码与演示.zip` 重新生成交付包。不要直接压缩包含真实配置和演示数据的工作目录。
 
 本项目按毕业设计开题报告第三节搭建，复用了同题原型中的部分城市攻略、技术栈与分层思路。原开题材料另行保留。演示版本不接入真实支付、酒店渠道或公共注册服务，禁止直接开放到公网。

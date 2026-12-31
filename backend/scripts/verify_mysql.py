@@ -139,6 +139,7 @@ def isolated_mysql(directory: Path) -> Iterator[dict[str, str]]:
 
 
 if __name__ == "__main__":
+    os.environ["ALLOW_REGISTRATION"] = "true"
     with (
         tempfile.TemporaryDirectory(prefix="travel-isolated-") as tmp,
         isolated_mysql(Path(tmp)) as environment,

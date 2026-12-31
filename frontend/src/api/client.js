@@ -81,8 +81,11 @@ export async function initialize() {
     if (e.status !== 401) state.connected = false
   }
 }
-export async function login(username, password) {
-  const result = await post('/auth/login', { username, password })
+export async function login(username, password, name) {
+  const result =
+    name === undefined
+      ? await post('/auth/login', { username, password })
+      : await post('/auth/register', { username, password, name })
   state.user = result.user
   state.token = result.access_token
   sessionStorage.setItem(key, state.token)

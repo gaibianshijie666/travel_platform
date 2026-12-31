@@ -1,0 +1,19 @@
+name: xingyu-travel
+services:
+  travel:
+    build: .
+    ports:
+      - "127.0.0.1:${TRAVEL_PORT:-8835}:8835"
+    environment:
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
+      ROUTING_URL: "${ROUTING_URL-https://router.project-osrm.org}"
+      EMBEDDING_BACKEND: "${EMBEDDING_BACKEND:-auto}"
+      RERANKER_BACKEND: "${RERANKER_BACKEND:-auto}"
+    volumes:
+      - travel-data:/app/backend/data
+      - ./.local/bge-m3:/app/.local/bge-m3:ro
+      - ./.local/bge-reranker-base:/app/.local/bge-reranker-base:ro
+    stop_grace_period: 60s
+volumes:
+  travel-data:

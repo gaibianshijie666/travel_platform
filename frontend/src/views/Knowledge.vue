@@ -80,9 +80,22 @@ function begin() {
 function templateChange(value) {
   form.room_kind = value === 'strict' ? 'special' : value ? 'standard' : ''
 }
+function chooseFile(event) {
+  const selected = event.target.files[0]
+  file.value = null
+  uploadError.value = ''
+  if (!selected) return
+  const ext = selected.name.split('.').pop().toLowerCase()
+  if (!['docx', 'pdf', 'md'].includes(ext)) uploadError.value = '仅支持 .docx、.pdf 和 .md 文件。'
+  else if (!selected.size) uploadError.value = '文件为空，请重新选择。'
+  else if (selected.size > (ext === 'md' ? 256 * 1024 : 8 * 1024 * 1024))
+    uploadError.value = ext === 'md' ? 'Markdown 请控制在 256 KB 内。' : '文件超过 8 MB，请拆分上传。'
+  else file.value = selected
+}
 async function upload() {
+  if (working.value) return
   if (!file.value) {
-    uploadError.value = '请选择一份 Markdown 文件。'
+    uploadError.value ||= '请先选择文档。'
     return
   }
   if (!form.source.trim()) {
@@ -98,7 +111,9 @@ async function upload() {
   uploadError.value = ''
   try {
     const result = await post('/documents', body)
-    ElMessage.success('已发布《' + result.name + '》v' + result.version)
+    ElMessage.success(
+      '已发布《' + result.name + '》v' + result.version + '，共 ' + result.document_chunks + ' 个片段',
+    )
     open.value = false
     query.keyword = ''
     await load()
@@ -181,7 +196,7 @@ onMounted(() => load())
         />
       </div>
     </section>
-    <el-drawer :model-value="!!preview" title="文档原文" size="580px" @close="preview = null">
+    <el-drawer :model-value="!!preview" title="入库正文" size="580px" @close="preview = null">
       <div class="stack" v-if="preview">
         <h2>{{ preview.name }} v{{ preview.version }}</h2>
         <span class="muted"
@@ -203,9 +218,13 @@ onMounted(() => load())
     >
       <form class="stack" @submit.prevent="upload">
         <label class="field"
-          ><span>Markdown 文档（UTF-8，最多 256 KB）</span>
-          <input type="file" accept=".md" @change="file = $event.target.files[0]" />
+          ><span>Markdown、Word 或文字版 PDF</span>
+          <input type="file" accept=".md,.docx,.pdf" :disabled="working" @change="chooseFile" />
         </label>
+        <p class="small muted">
+          UTF-8 的 .md 最大 256 KB，.docx 和 .pdf 最大 8 MB，PDF 最多 100 页。只提取正文及 Word
+          表格，扫描件请先做 OCR。正文上限 256 KB、512 个片段。
+        </p>
         <label class="field"
           ><span>用途</span>
           <el-select
@@ -279,7 +298,9 @@ onMounted(() => load())
           退订条件由选定模板生成。上传的原文作为补充说明，不能覆盖系统的计费规则。
         </p>
         <p class="notice bad" role="alert" v-if="uploadError">{{ uploadError }}</p>
-        <el-button native-type="submit" type="primary" :loading="working">校验并发布</el-button>
+        <el-button native-type="submit" type="primary" :loading="working">{{
+          working ? '正在提取正文并建立索引…' : '校验并发布'
+        }}</el-button>
       </form>
     </el-dialog>
   </div>

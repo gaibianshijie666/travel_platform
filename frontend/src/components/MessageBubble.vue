@@ -60,6 +60,15 @@ defineEmits(['ask'])
           :data="extra"
           compact
         />
+        <router-link
+          v-if="turn.graph"
+          class="link"
+          :to="{
+            name: 'graph',
+            query: { start: turn.graph.start, topic: turn.graph.topic, relation: turn.graph.relation },
+          }"
+          ><Icon name="connect" /> 探索{{ turn.graph.start }}的地点关系</router-link
+        >
         <div v-if="turn.citations?.length" class="references">
           <template v-for="cite in turn.citations" :key="cite.index">
             <a
@@ -83,6 +92,10 @@ defineEmits(['ask'])
                   {{ cite.source }} · {{ cite.heading_path }} · 第 {{ cite.line }} 行
                 </div>
                 <p class="multitext">{{ cite.snippet }}</p>
+                <p v-if="cite.bm25_score != null || cite.rerank_score != null" class="small muted">
+                  <span v-if="cite.bm25_score != null">BM25 {{ cite.bm25_score.toFixed(2) }}　</span>
+                  <span v-if="cite.rerank_score != null">BGE 精排 {{ cite.rerank_score.toFixed(2) }}</span>
+                </p>
               </div>
             </details>
           </template>

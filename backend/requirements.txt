@@ -16,3 +16,5 @@ pydantic-settings>=2.3,<3
 openai>=1.30,<4
 python-multipart>=0.0.9,<1
 PyJWT>=2.10,<3
+pypdf>=6.0,<8
+defusedxml>=0.7.1,<1

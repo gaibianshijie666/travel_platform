@@ -122,6 +122,7 @@ async def chat(body: ChatRequest, user: User = Depends(get_current_user)) -> Str
                     key: turn[key]
                     for key in (
                         "itinerary",
+                        "graph",
                         "orders",
                         "rooms",
                         "note",

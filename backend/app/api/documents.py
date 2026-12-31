@@ -12,12 +12,12 @@ from app.core.db import get_db, transaction
 from app.core.permissions import PermissionDenied
 from app.core.policy import effective
 from app.engines.rag.engine import publish
+from app.engines.rag.importer import LIMITS, extract
 from app.models import AuditLog, Document, KnowledgeIndex, User
 
 router = APIRouter(prefix="/documents", tags=["知识库管理"])
 log = logging.getLogger(__name__)
 admin = require_permission("documents:write")
-MAX_BYTES = 256 * 1024
 
 
 def describe(doc: Document) -> dict:
@@ -113,21 +113,14 @@ def upload(
     actor: User = Depends(admin),
 ) -> dict:
     path = Path((file.filename or "").replace("\\", "/"))
-    if path.suffix.lower() != ".md":
-        raise BusinessError("请选择 UTF-8 编码的 Markdown 文件（.md）。")
-    content = file.file.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise HTTPException(413, "单份文档请控制在 256 KB 内。")
-    try:
-        body = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise BusinessError("文档编码不是 UTF-8。") from exc
+    suffix = path.suffix.lower()
+    body = extract(suffix, file.file.read(LIMITS.get(suffix, 0) + 1))
     return _publish(
         actor.id,
         dict(
             name=name.strip() or path.stem,
             body=body,
-            source=source,
+            source=source.strip(),
             city=city,
             hotel_id=hotel_id,
             room_kind=room_kind,
