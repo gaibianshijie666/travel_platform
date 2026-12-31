@@ -58,7 +58,7 @@ def select_policy(docs: list[Document], hotel: Hotel, room: Room) -> Document:
         if d.policy_code
         and d.hotel_id in (None, hotel.id)
         and d.city in ("", hotel.city)
-        and d.room_kind == room.kind
+        and d.room_kind == room.policy_kind
     ]
     if not candidates:
         raise BusinessError("没有适用的退订条款，请联系酒店核实。")

@@ -55,7 +55,17 @@ async function search() {
   }
 }
 watch(() => state.revision, search)
-onMounted(search)
+onMounted(async () => {
+  try {
+    state.destinations = await request('/business/destinations')
+    if (!cities.value.includes(filters.city) && cities.value.length && !preset.city)
+      filters.city = cities.value[0]
+  } catch (e) {
+    error.value = e.message
+    return
+  }
+  await search()
+})
 
 function clearLimits() {
   Object.assign(filters, { max_price: '', free_cancel: false, keyword: '', star_level: 0 })
@@ -94,14 +104,14 @@ function clearLimits() {
         ></label
       >
       <label class="field"
-        ><span>酒店或特色</span
-        ><el-input v-model.trim="filters.keyword" placeholder="如 湖景、亲子" clearable
+        ><span>酒店、房型或特色</span
+        ><el-input v-model.trim="filters.keyword" placeholder="如 双床房、亲子" maxlength="128" clearable
       /></label>
       <label class="field"
         ><span>最低星级</span
         ><el-select v-model="filters.star_level" aria-label="最低星级">
           <el-option
-            v-for="i in [0, 3, 4, 5]"
+            v-for="i in [0, 1, 2, 3, 4, 5]"
             :key="i"
             :label="i ? i + ' 星' : '不限'"
             :value="i"

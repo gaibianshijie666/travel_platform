@@ -181,6 +181,8 @@ pictures = {
     "trip": "行程规划",
     "trip-mobile": "手机路线",
     "hotels": "找酒店",
+    "inventory": "酒店管理",
+    "inventory-mobile": "区域运营",
     "orders": "我的订单",
     "stats": "经营看板",
     "knowledge": "知识库",

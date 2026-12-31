@@ -28,6 +28,11 @@ class Room(TimestampMixin, Base):
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     stock: Mapped[int] = mapped_column(default=3)
 
+    @property
+    def policy_kind(self) -> str:
+        # 旧库有 (hotel_id, kind) 唯一约束。新增同类房型的后缀只在存储层使用。
+        return self.kind.partition("-")[0]
+
 
 class AppUser(TimestampMixin, Base):
     __tablename__ = "app_user"

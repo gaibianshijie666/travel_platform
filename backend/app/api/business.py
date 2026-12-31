@@ -13,7 +13,7 @@ from app.core.db import get_db, transaction
 from app.core.permissions import check_permission, current
 from app.engines.biz import engine, service
 from app.engines.nl2sql.engine import METRICS
-from app.models import Hotel, PendingAction, User
+from app.models import Hotel, HotelSale, PendingAction, Room, RoomSale, User
 
 router = APIRouter(prefix="/business", tags=["酒店与订单"])
 
@@ -34,6 +34,16 @@ def destinations(user: User = Depends(get_current_user), db: Session = Depends(g
     stmt = select(Hotel).order_by(Hotel.id)
     if user.scope_city and "orders:manage" in user.permissions:
         stmt = stmt.where(Hotel.city == user.scope_city)
+    if "orders:manage" not in user.permissions:
+        # 管理端仍需用停售酒店筛选历史订单；游客端只列有上架房型的目的地。
+        available = (
+            select(Room.id)
+            .outerjoin(RoomSale, RoomSale.room_id == Room.id)
+            .where(Room.hotel_id == Hotel.id, RoomSale.active.is_not(False))
+        )
+        stmt = stmt.outerjoin(HotelSale, HotelSale.hotel_id == Hotel.id).where(
+            HotelSale.active.is_not(False), available.exists()
+        )
     return [{"id": h.id, "city": h.city, "name": h.name} for h in db.scalars(stmt)]
 
 
@@ -41,7 +51,7 @@ def destinations(user: User = Depends(get_current_user), db: Session = Depends(g
 def hotels(
     day: date | None = None,
     city: str = Query("", max_length=32),
-    keyword: str = Query("", max_length=64),
+    keyword: str = Query("", max_length=128),
     max_price: float | None = Query(None, gt=0, le=99999999),
     free_cancel: bool = False,
     star_level: int = Query(0, ge=0, le=5),

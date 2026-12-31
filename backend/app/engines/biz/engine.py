@@ -17,9 +17,13 @@ from app.models import (
     ChatTurn,
     Document,
     Hotel,
+    HotelSale,
+    OrderNames,
     OrderRefund,
     PendingAction,
     Room,
+    RoomNight,
+    RoomSale,
     TravelOrder,
     User,
 )
@@ -64,14 +68,24 @@ def snapshot(
         if not day or not room_id:
             raise BusinessError("请选择入住日期和房型。")
         service.validate_day(day)
-        room = db.scalar(select(Room).where(Room.id == room_id).with_for_update())
-        if not room:
+        # 与管理端一致，先锁酒店再锁房型，避免并发改价或下架跨过预订终审。
+        hotel_id = db.scalar(select(Room.hotel_id).where(Room.id == room_id))
+        if hotel_id is None:
             raise BusinessError("房型不存在。")
-        hotel = db.get(Hotel, room.hotel_id)
+        hotel = db.get(Hotel, hotel_id, with_for_update=True)
+        room = db.get(Room, room_id, with_for_update=True)
+        if not hotel or not room or room.hotel_id != hotel.id:
+            raise BusinessError("房型已变更，请重新选择。")
+        hotel_sale = db.get(HotelSale, hotel.id)
+        room_sale = db.get(RoomSale, room.id)
+        if (hotel_sale and not hotel_sale.active) or (room_sale and not room_sale.active):
+            raise BusinessError("酒店或房型已下架，请重新选择。")
+        night = db.get(RoomNight, (room.id, day))
         doc = select_policy(effective(db, today(), policies_only=True), hotel, room)
-        if service.free_stock(db, day).get(room.id, 0) >= room.stock:
+        if service.free_stock(db, day).get(room.id, 0) >= service.nightly_stock(room, night):
             raise BusinessError("该房型当日已订满，请更换日期或房型。")
-        price = service.nightly_price(room, day)
+        price = service.nightly_price(room, day, night)
+        names = None
         extra = {
             "app_user_id": user.app_user_id,
             "price": str(price),
@@ -79,6 +93,7 @@ def snapshot(
         }
     else:
         order = service.require_order(db, user, order_id=order_id, lock=True)
+        names = db.get(OrderNames, order.id)
         day = order.depart_date
         room = db.get(Room, order.room_id)
         hotel = db.get(Hotel, order.hotel_id)
@@ -133,10 +148,10 @@ def snapshot(
     return {
         **extra,
         "hotel_id": hotel.id,
-        "hotel_name": hotel.name,
+        "hotel_name": names.hotel_name if names else hotel.name,
         "city": hotel.city,
         "room_id": room.id,
-        "room_name": room.name,
+        "room_name": names.room_name if names else room.name,
         "depart_date": day.isoformat(),
         "policy_id": doc.id,
         "version": doc.version,
@@ -288,6 +303,7 @@ def _execute(db: Session, action: PendingAction, params: dict) -> dict:
         )
         db.add(order)
         db.flush()
+        db.add(OrderNames(order_id=order.id, hotel_name=params["hotel_name"], room_name=params["room_name"]))
         action.order_id = order.id
         message = "模拟预订成功，已加入我的订单。"
     else:

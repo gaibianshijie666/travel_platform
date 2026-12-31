@@ -3,13 +3,25 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.common import BusinessError, money, redact, today
 from app.core.permissions import order_scope
 from app.core.policy import ROOM_KINDS, effective, evaluate, select_policy
-from app.models import AppUser, Document, Hotel, OrderRefund, Room, TravelOrder, User
+from app.models import (
+    AppUser,
+    Document,
+    Hotel,
+    HotelSale,
+    OrderNames,
+    OrderRefund,
+    Room,
+    RoomNight,
+    RoomSale,
+    TravelOrder,
+    User,
+)
 
 ORDER_LABELS = {
     "paid": "已支付",
@@ -35,25 +47,55 @@ def free_stock(db: Session, day: date) -> dict[int, int]:
     return {rid: n for rid, n in db.execute(reserved)}
 
 
-def nightly_price(room: Room, day: date) -> Decimal:
+def nightly_price(room: Room, day: date, night: RoomNight | None = None) -> Decimal:
+    # 日历价是最终价，不叠加周末加价。
+    if night and night.price is not None:
+        return night.price
     return room.price + (Decimal("30.00") if day.weekday() in (4, 5) else 0)
 
 
-def room_card(hotel: Hotel, room: Room, doc: Document, day: date, sold: int) -> dict:
+def nightly_stock(room: Room, night: RoomNight | None = None) -> int:
+    return night.stock if night and night.stock is not None else room.stock
+
+
+def room_category(kind: str):
+    return or_(Room.kind == kind, Room.kind.startswith(kind + "-", autoescape=True))
+
+
+def freeze_names(db: Session, hotel: Hotel, room: Room | None = None) -> None:
+    """酒店已加锁。旧库订单仅在首次更名前补记名称，避免改写后来的历史。"""
+    stmt = (
+        select(TravelOrder.id, Room.name)
+        .join(Room, Room.id == TravelOrder.room_id)
+        .outerjoin(OrderNames, OrderNames.order_id == TravelOrder.id)
+        .where(TravelOrder.hotel_id == hotel.id, OrderNames.order_id.is_(None))
+    )
+    if room:
+        stmt = stmt.where(TravelOrder.room_id == room.id)
+    for batch in db.execute(stmt).partitions(500):
+        db.execute(
+            insert(OrderNames),
+            [dict(order_id=key, hotel_name=hotel.name, room_name=name) for key, name in batch],
+        )
+
+
+def room_card(
+    hotel: Hotel, room: Room, doc: Document, day: date, sold: int, night: RoomNight | None = None
+) -> dict:
     return {
         "room_id": room.id,
         "room_name": room.name,
-        "kind": room.kind,
-        "kind_name": ROOM_KINDS[room.kind],
+        "kind": room.policy_kind,
+        "kind_name": ROOM_KINDS[room.policy_kind],
         "hotel_id": hotel.id,
         "hotel_name": hotel.name,
         "address": hotel.address,
         "city": hotel.city,
         "star_level": hotel.star_level,
-        "tags": hotel.tags.split("、"),
+        "tags": hotel.tags.split("、") if hotel.tags else [],
         "score": hotel.score,
-        "price": float(nightly_price(room, day)),
-        "stock": max(room.stock - sold, 0),
+        "price": float(nightly_price(room, day, night)),
+        "stock": max(nightly_stock(room, night) - sold, 0),
         "depart_date": day.isoformat(),
         "policy": evaluate(doc, day),
     }
@@ -76,29 +118,40 @@ def search_hotels(
     room_kind: str = "",
 ) -> list[dict]:
     validate_day(day)
-    stmt = select(Hotel, Room).join(Room).order_by(Hotel.score.desc(), Hotel.id, Room.price.desc())
+    stmt = (
+        select(Hotel, Room, RoomNight)
+        .join(Room, Room.hotel_id == Hotel.id)
+        .outerjoin(HotelSale, HotelSale.hotel_id == Hotel.id)
+        .outerjoin(RoomSale, RoomSale.room_id == Room.id)
+        .outerjoin(RoomNight, (RoomNight.room_id == Room.id) & (RoomNight.day == day))
+        .where(HotelSale.active.is_not(False), RoomSale.active.is_not(False))
+        .order_by(Hotel.score.desc(), Hotel.id, Room.price.desc(), Room.id)
+    )
     if city:
         stmt = stmt.where(Hotel.city == city)
     if keyword:
         stmt = stmt.where(
-            Hotel.name.contains(keyword, autoescape=True) | Hotel.tags.contains(keyword, autoescape=True)
+            Hotel.name.contains(keyword, autoescape=True)
+            | Hotel.tags.contains(keyword, autoescape=True)
+            | Room.name.contains(keyword, autoescape=True)
+            | Hotel.address.contains(keyword, autoescape=True)
         )
     if star_level:
         stmt = stmt.where(Hotel.star_level >= star_level)
     if room_kind:
-        stmt = stmt.where(Room.kind == room_kind)
+        stmt = stmt.where(room_category(room_kind))
     sold = free_stock(db, day)
     policies = effective(db, today(), policies_only=True)
     result = []
-    for hotel, room in db.execute(stmt):
+    for hotel, room, night in db.execute(stmt):
         try:
             doc = select_policy(policies, hotel, room)
         except BusinessError:
             continue
-        card = room_card(hotel, room, doc, day, sold.get(room.id, 0))
+        card = room_card(hotel, room, doc, day, sold.get(room.id, 0), night)
         if card["stock"] < 1 or (free_cancel and not card["policy"]["free_cancel"]):
             continue
-        if max_price is not None and nightly_price(room, day) > money(max_price):
+        if max_price is not None and nightly_price(room, day, night) > money(max_price):
             continue
         result.append(card)
     return result
@@ -122,16 +175,18 @@ def require_order(
     return order
 
 
-def order_row(order: TravelOrder, hotel: Hotel, room: Room, latest: OrderRefund | None) -> dict:
+def order_row(
+    order: TravelOrder, hotel: Hotel, room: Room, latest: OrderRefund | None, names: OrderNames | None = None
+) -> dict:
     return {
         "order_id": order.id,
         "order_no": order.order_no,
         "city": order.city,
         "hotel_id": hotel.id,
-        "hotel_name": hotel.name,
-        "room_name": room.name,
-        "kind": room.kind,
-        "kind_name": ROOM_KINDS[room.kind],
+        "hotel_name": names.hotel_name if names else hotel.name,
+        "room_name": names.room_name if names else room.name,
+        "kind": room.policy_kind,
+        "kind_name": ROOM_KINDS[room.policy_kind],
         "depart_date": order.depart_date.isoformat(),
         "status": order.status,
         "status_label": ORDER_LABELS[order.status],
@@ -166,7 +221,8 @@ def list_orders(
         select(func.max(OrderRefund.id)).where(OrderRefund.order_id == TravelOrder.id).correlate(TravelOrder)
     )
     stmt = (
-        select(TravelOrder, Hotel, Room, OrderRefund)
+        select(TravelOrder, Hotel, Room, OrderRefund, OrderNames)
+        .outerjoin(OrderNames, OrderNames.order_id == TravelOrder.id)
         .join(Hotel, TravelOrder.hotel_id == Hotel.id)
         .join(Room, TravelOrder.room_id == Room.id)
         .outerjoin(
@@ -182,10 +238,11 @@ def list_orders(
         (hotel_id, TravelOrder.hotel_id),
         (refund_status, OrderRefund.status),
         (depart_date, TravelOrder.depart_date),
-        (room_kind, Room.kind),
     ):
         if value:
             stmt = stmt.where(column == value)
+    if room_kind:
+        stmt = stmt.where(room_category(room_kind))
     # 对照报表时筛选命中该时段的订单，避免一单多笔退款导致订单列表重复。
     if time_field in ("applied_at", "processed_at"):
         stamp = OrderRefund.applied_at if time_field == "applied_at" else OrderRefund.processed_at
@@ -224,7 +281,7 @@ def detail(db: Session, user: User, order: TravelOrder) -> dict:
     room = db.get(Room, order.room_id)
     traveler = db.get(AppUser, order.app_user_id)
     records = refunds(db, order)
-    row = order_row(order, hotel, room, records[0] if records else None)
+    row = order_row(order, hotel, room, records[0] if records else None, db.get(OrderNames, order.id))
     terms = evaluate(db.get(Document, order.policy_id), order.depart_date)
     active = next((r for r in records if r.status in ("applied", "processing")), None)
     remaining = balance(order, records)

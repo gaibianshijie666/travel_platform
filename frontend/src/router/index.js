@@ -33,6 +33,14 @@ export const pages = [
     component: () => import('../views/Hotels.vue'),
   },
   {
+    path: 'inventory',
+    name: 'inventory',
+    title: '酒店管理',
+    icon: 'controls',
+    permission: 'inventory:manage',
+    component: () => import('../views/Inventory.vue'),
+  },
+  {
     path: 'orders',
     name: 'orders',
     title: '我的订单',

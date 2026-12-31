@@ -19,6 +19,13 @@ const events = {
   'document.publish': '发布资料',
   'index.rebuild': '重建索引',
   'user.grant': '账号授权',
+  'user.register': '游客注册',
+  'user.password': '修改密码',
+  'inventory.hotel.create': '新增酒店',
+  'inventory.hotel.update': '更新酒店',
+  'inventory.room.create': '新增房型',
+  'inventory.room.update': '更新房型',
+  'inventory.room.calendar': '调整房价库存',
 }
 const kinds = {
   cancel_order: '取消订单',
@@ -66,6 +73,63 @@ async function load(page = 1) {
 }
 function desc(d) {
   const lines = []
+  if (d.hotel_id && d.after) {
+    lines.push(d.city, d.hotel_name || '酒店 #' + d.hotel_id)
+    if (d.room_id) lines.push(d.room_name || '房型 #' + d.room_id)
+    const before = d.before || {},
+      after = d.after
+    if (after.dates) {
+      const days = Object.keys(after.dates).sort()
+      if (days.length) lines.push(days.length === 1 ? days[0] : days[0] + ' 至 ' + days.at(-1))
+      for (const [field, label] of [
+        ['price_override', '当日价'],
+        ['stock_override', '总库存'],
+      ]) {
+        const values = [
+          ...new Set(
+            days
+              .filter((day) => before.dates[day][field] !== after.dates[day][field])
+              .map((day) => after.dates[day][field]),
+          ),
+        ]
+        if (values.length === 1)
+          lines.push(
+            label +
+              ' ' +
+              (values[0] == null
+                ? '恢复默认'
+                : field === 'price_override'
+                  ? yuan(values[0])
+                  : values[0] + ' 间'),
+          )
+      }
+    } else {
+      const value = (key, x) =>
+        key === 'active'
+          ? x
+            ? '上架'
+            : '下架'
+          : key === 'price'
+            ? yuan(x)
+            : Array.isArray(x)
+              ? x.join('、') || '无'
+              : x
+      for (const [key, label] of Object.entries({
+        name: '名称',
+        address: '地址',
+        star_level: '星级',
+        score: '评分',
+        tags: '标签',
+        price: '基础价',
+        stock: '库存',
+        active: '状态',
+      })) {
+        if (after[key] === undefined || JSON.stringify(after[key]) === JSON.stringify(before[key])) continue
+        if (!d.before && !['active', 'price', 'stock'].includes(key)) continue
+        lines.push(label + ' ' + (d.before ? value(key, before[key]) + ' → ' : '') + value(key, after[key]))
+      }
+    }
+  }
   if (d.kind) lines.push(kinds[d.kind], d.hotel_name, yuan(d.amount))
   if (d.order_after) lines.push((labels[d.order_before] || '新建') + ' → ' + labels[d.order_after])
   if (d.refund_after)
