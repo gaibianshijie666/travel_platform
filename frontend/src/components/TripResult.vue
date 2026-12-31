@@ -1,8 +1,12 @@
 <script setup>
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
-import { can } from '../api/client.js'
+import { can, dayAfter } from '../api/client.js'
 const TripMap = defineAsyncComponent(() => import('./TripMap.vue'))
-const props = defineProps({ plan: { type: Object, required: true }, compact: Boolean })
+const props = defineProps({
+  plan: { type: Object, required: true },
+  compact: Boolean,
+  canReplace: { type: Boolean, default: true },
+})
 const emit = defineEmits(['exclude'])
 const active = ref(0),
   index = ref(0),
@@ -11,8 +15,13 @@ const day = computed(() => props.plan.days[index.value]),
   prefs = computed(() => props.plan.preferences)
 watch(
   () => props.plan,
-  () => {
-    index.value = 0
+  (next, prev) => {
+    if (
+      next.preferences.city !== prev.preferences.city ||
+      next.preferences.start !== prev.preferences.start ||
+      next.days.length !== prev.days.length
+    )
+      index.value = 0
     active.value = 0
   },
 )
@@ -44,8 +53,9 @@ function select(i) {
     <div class="spread">
       <div class="agenda">
         <div class="between">
-          <strong>{{ day.date }}</strong
-          ><span class="small muted">当日 ¥{{ day.cost }} · 直线 {{ day.distance }} km</span>
+          <strong>{{ day.date }}</strong><span class="small muted"
+            >当日 ¥{{ day.cost }} · 直线 {{ day.distance }} km</span
+          >
         </div>
         <div v-for="(p, i) in day.stops" :key="p.name" class="point" :class="{ selected: active === i }">
           <p class="transfer" v-if="i">
@@ -54,15 +64,16 @@ function select(i) {
             >
           </p>
           <button class="station" @click="active = i" :aria-pressed="active === i">
-            <span>{{ i + 1 }}</span
-            ><b>{{ p.name }}</b
+            <span>{{ i + 1 }}</span><b>{{ p.name }}</b
             ><time>{{ p.arrival }} – {{ p.leave }}</time>
           </button>
           <p class="idea">{{ p.idea }}。</p>
           <p v-if="active === i" class="small muted">{{ p.tip }}。</p>
           <div class="between small">
             <span class="muted">{{ p.tags.join(' / ') }}　¥{{ p.cost }} / 人</span
-            ><button class="link" v-if="!compact" @click="emit('exclude', p.name)">换一站</button>
+            ><button class="link" v-if="!compact && canReplace" @click="emit('exclude', p.name)">
+              换一站
+            </button>
           </div>
         </div>
       </div>
@@ -93,7 +104,7 @@ function select(i) {
         </template>
         <router-link
           class="link"
-          v-if="can('hotels:book')"
+          v-if="can('hotels:book') && day.date >= dayAfter(0) && day.date <= dayAfter(365)"
           :to="{ name: 'hotels', query: { city: prefs.city, day: day.date } }"
           >查 {{ prefs.city }} 当晚酒店 →</router-link
         >

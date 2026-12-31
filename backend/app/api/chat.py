@@ -43,29 +43,39 @@ def frame(event: str, data: dict) -> bytes:
 
 def _finished(task: asyncio.Task) -> None:
     _jobs.discard(task)
-    if not task.cancelled() and task.exception():
-        log.error("Background chat failed: %s", type(task.exception()).__name__)
+    if not task.cancelled() and (exc := task.exception()) and not isinstance(exc, HTTPException):
+        log.error("Background chat failed: %s", type(exc).__name__)
+
+
+async def _begin(body: ChatRequest, user: User, queue: asyncio.Queue):
+    item, replay = await asyncio.to_thread(
+        history.start, user.id, body.session_id, body.request_id, body.message, auth_version=user.auth_version
+    )
+    if replay:
+        return item, None
+    loop = asyncio.get_running_loop()
+
+    def emit(delta: str) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, delta)
+
+    job = asyncio.create_task(asyncio.to_thread(history.process, item, emit))
+    _jobs.add(job)
+    job.add_done_callback(lambda _: queue.put_nowait(None))
+    job.add_done_callback(_finished)
+    return item, job
 
 
 @router.post("/stream")
 async def chat(body: ChatRequest, user: User = Depends(get_current_user)) -> StreamingResponse:
     start = time.perf_counter()
-    item, replay = await asyncio.to_thread(
-        history.start, user.id, body.session_id, body.request_id, body.message
-    )
-    sid = item["session_id"] if replay else item["sid"]
-    job = None
     queue = asyncio.Queue()
-    if not replay:
-        loop = asyncio.get_running_loop()
-
-        def emit(delta: str) -> None:
-            loop.call_soon_threadsafe(queue.put_nowait, delta)
-
-        job = asyncio.create_task(asyncio.to_thread(history.process, item, emit))
-        _jobs.add(job)
-        job.add_done_callback(lambda _: queue.put_nowait(None))
-        job.add_done_callback(_finished)
+    # 请求在登记事务提交前断线，线程仍会提交。保护登记和派发之间的衔接，避免留下无任务的 running。
+    registration = asyncio.create_task(_begin(body, user, queue))
+    _jobs.add(registration)
+    registration.add_done_callback(_finished)
+    item, job = await asyncio.shield(registration)
+    replay = job is None
+    sid = item["session_id"] if replay else item["sid"]
 
     async def stream() -> AsyncIterator[bytes]:
         yield frame("session", {"session_id": sid, "request_id": body.request_id, "replayed": replay})

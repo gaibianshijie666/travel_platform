@@ -1,0 +1,125 @@
+{
+  "timestamp_utc": "2026-12-31T05:51:48+00:00",
+  "environment": {
+    "os": "Windows",
+    "arch": "AMD64",
+    "logical_cpus": 20,
+    "python": "3.12.10",
+    "packages": {
+      "fastapi": "0.169.1",
+      "uvicorn": "0.58.0",
+      "sqlalchemy": "2.1.10",
+      "httpx": "0.29.0",
+      "chromadb": "1.5.9",
+      "onnxruntime": "1.32.0"
+    }
+  },
+  "mode": "loopback http, keep-alive, closed-loop, sequential scenarios",
+  "fixture": {
+    "embedding": "bge-m3-int8-4de13258",
+    "store": "chroma",
+    "business_time": "2026-12-28T12:00:00+08:00",
+    "seed": 921,
+    "orders": 5108,
+    "documents": 100,
+    "chunks": 520,
+    "database": "temporary SQLite",
+    "online_llm": false
+  },
+  "profile": "semantic",
+  "workers": 1,
+  "concurrency": 4,
+  "samples_per_scenario": 100,
+  "warmup_per_scenario": 8,
+  "results": {
+    "hotels": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 0.3011,
+      "success_per_s": 332.08,
+      "latency_ms": {
+        "p50": 12.0,
+        "p95": 14.38,
+        "p99": 23.03
+      },
+      "warmup_errors": {}
+    },
+    "orders": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 0.2467,
+      "success_per_s": 405.33,
+      "latency_ms": {
+        "p50": 9.9,
+        "p95": 12.4,
+        "p99": 13.75
+      },
+      "warmup_errors": {}
+    },
+    "itinerary": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 2.2168,
+      "success_per_s": 45.11,
+      "latency_ms": {
+        "p50": 87.42,
+        "p95": 114.81,
+        "p99": 127.8
+      },
+      "warmup_errors": {}
+    },
+    "overview": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 2.3462,
+      "success_per_s": 42.62,
+      "latency_ms": {
+        "p50": 93.66,
+        "p95": 107.36,
+        "p99": 112.21
+      },
+      "warmup_errors": {}
+    },
+    "knowledge": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 1.8059,
+      "success_per_s": 55.37,
+      "latency_ms": {
+        "p50": 71.14,
+        "p95": 74.87,
+        "p99": 81.57
+      },
+      "warmup_errors": {}
+    },
+    "chat_sse": {
+      "requests": 100,
+      "success": 100,
+      "errors": {},
+      "error_pct": 0.0,
+      "duration_s": 1.2337,
+      "success_per_s": 81.05,
+      "latency_ms": {
+        "p50": 11.28,
+        "p95": 166.61,
+        "p99": 570.04
+      },
+      "first_token_ms": {
+        "p50": 9.34,
+        "p95": 88.59,
+        "p99": 450.28
+      },
+      "warmup_errors": {}
+    }
+  }
+}

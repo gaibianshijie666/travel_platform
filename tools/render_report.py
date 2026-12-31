@@ -7,9 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs"
 evaluation = json.loads((DOC / "evaluation.json").read_text(encoding="utf-8"))
-questions = json.loads(
-    (ROOT / "backend/evaluation/questions.json").read_text(encoding="utf-8")
-)
+questions = json.loads((ROOT / "backend/evaluation/questions.json").read_text(encoding="utf-8"))
 model = json.loads((DOC / "deepseek-check.json").read_text(encoding="utf-8"))
 
 
@@ -19,9 +17,7 @@ def fmt(value: object) -> str:
 
 def table(header: list[str], rows: list[list[str]]) -> str:
     head = "".join(f"<th>{fmt(field)}</th>" for field in header)
-    body = "".join(
-        "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows
-    )
+    body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
     return f'<div class="table"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
@@ -41,11 +37,7 @@ topics = []
 for sample in evaluation["retrieval"]:
     evidence = ""
     for k, label in modes.items():
-        evidence += (
-            f"<b>{label}</b><ol>"
-            + "".join(f"<li>{fmt(x)}</li>" for x in sample[k]["top3"])
-            + "</ol>"
-        )
+        evidence += f"<b>{label}</b><ol>" + "".join(f"<li>{fmt(x)}</li>" for x in sample[k]["top3"]) + "</ol>"
     miss = "miss" if any(not sample[key]["hit"] for key in modes) else "matched"
     topics.append(
         [
@@ -53,14 +45,9 @@ for sample in evaluation["retrieval"]:
             *[badge(sample[k]["hit"]) for k in modes],
         ]
     )
-claims = [
-    [fmt(r["question"]), fmt(r["phrase"]), fmt(r["citation"] or "缺失")]
-    for r in evaluation["claims"]
-]
+claims = [[fmt(r["question"]), fmt(r["phrase"]), fmt(r["citation"] or "缺失")] for r in evaluation["claims"]]
 checks = []
-for row, (question, gold) in zip(
-    evaluation["reports"], questions["reports"], strict=True
-):
+for row, (question, gold) in zip(evaluation["reports"], questions["reports"], strict=True):
     assert question == row["question"]
     checks.append(
         [
@@ -108,11 +95,86 @@ for entry in model:
     )
 follow = evaluation["followup"]
 total_tokens = sum(c["input_tokens"] + c["output_tokens"] for c in calls)
-no_thinking = sum(
-    c["ok"] and not c["thinking"] and c.get("reasoning_tokens") == 0 for c in calls
-)
+no_thinking = sum(c["ok"] and not c["thinking"] and c.get("reasoning_tokens") == 0 for c in calls)
+
+
+def performance_section():
+    run = json.loads((DOC / "performance.json").read_text(encoding="utf8"))
+    before = json.loads((DOC / "performance-before.json").read_text(encoding="utf8"))
+    publication = json.loads((DOC / "index-performance.json").read_text(encoding="utf8"))
+    names = {
+        "hotels": "酒店筛选",
+        "orders": "订单列表",
+        "itinerary": "行程规划",
+        "overview": "经营看板",
+        "knowledge": "知识检索",
+        "chat_sse": "订单对话",
+    }
+    results = run["results"]
+    ok = sum(x["success"] for x in results.values())
+    total = sum(x["requests"] for x in results.values())
+    warmup_errors = sum(sum(x["warmup_errors"].values()) for x in results.values())
+    rows = []
+    for key, label in names.items():
+        item = results[key]
+        latency = item["latency_ms"] or {}
+        rows.append(
+            [
+                label,
+                f"{item['success']}/{item['requests']}",
+                f"{item['error_pct']}%",
+                fmt(item["success_per_s"]),
+                *[fmt(latency.get(p, "—")) for p in ("p50", "p95", "p99")],
+            ]
+        )
+    metrics = table(["场景", "成功数", "错误率", "成功请求/秒", "P50", "P95", "P99"], rows)
+    chat_rows = []
+    for label, run_data in [("调整前", before), ("调整后", run)]:
+        chat = run_data["results"]["chat_sse"]
+        for part, key in [("首字", "first_token_ms"), ("完整响应", "latency_ms")]:
+            times = chat[key] or {}
+            chat_rows.append([label + " · " + part, *[fmt(times.get(p, "—")) for p in ("p50", "p95", "p99")]])
+    chats = table(["订单对话", "P50", "P95", "P99"], chat_rows)
+    changes = []
+    for old, new in zip(publication["before"], publication["after"], strict=True):
+        changes.append(
+            [
+                "新增一段" if old["operation"] == "upload" else "手动全量重建",
+                *[
+                    fmt(v)
+                    for v in (
+                        old["elapsed_ms"],
+                        new["elapsed_ms"],
+                        old["write_ms"],
+                        new["write_ms"],
+                        new["reused"],
+                    )
+                ],
+            ]
+        )
+    index_table = table(["操作", "原总耗时", "现总耗时", "原写事务", "现写事务", "复用片段"], changes)
+    return f"""
+<section id="performance"><h2>本机并发与知识库发布</h2>
+<p>六项共 {ok} / {total} 次成功，预热错误 {warmup_errors} 次。单进程回环 HTTP，{run["concurrency"]} 个并发客户端，每项先预热 {run["warmup_per_scenario"]} 次，再测 {run["samples_per_scenario"]} 次。下表延迟单位为毫秒。</p>
+<p class="meta">{fmt(run["environment"]["os"])} · Python {fmt(run["environment"]["python"])} · SQLite · {fmt(run["fixture"]["store"])} · {fmt(run["fixture"]["embedding"])}</p>
+{metrics}
+<p class="note">逐场景执行，百分位按成功请求的最近秩计算。固定问题走本地业务与知识检索，未计入在线模型、外部底图、广域网和浏览器绘制。此结果只反映本机小样本。</p>
+<h3>SQLite 写入排队前后</h3>
+{chats}
+<p>订单咨询包含登记、业务核对、保存回复及首字计时。同进程写入先排队，再领取数据库连接，减少同时争抢 SQLite 写锁的请求。请同时比较中位和尾部耗时；首字从发起请求到客户端读到首个有效文本片段。</p>
+<h3>上传新资料时复用旧向量</h3>
+{index_table}
+<p>两版分别测一次，起始 520 个片段，上传后 521 个。写事务从取得 SQLite 写锁到提交前计时。手动重建会重新计算全部向量，推理阶段已移到写事务外。总耗时受本机负载影响。</p>
+<p class="note">原始记录　<a href="performance-before.json">排队调整前</a>　<a href="performance.json">调整后</a>　<a href="index-performance.json">发布耗时</a></p>
+</section>
+"""
+
+
 pictures = {
     "traveler": "旅行助理",
+    "draft": "对话草稿",
+    "trip": "行程规划",
+    "trip-mobile": "手机路线",
     "hotels": "找酒店",
     "orders": "我的订单",
     "stats": "经营看板",
@@ -126,7 +188,7 @@ screens = "".join(
 )
 body = f"""
 <header><div class="wrap between"><a class="brand" href="#top"><img alt="" src="../frontend/public/favicon.svg">行屿旅行</a>
-<nav><a href="#knowledge">检索</a><a href="#reports">问数</a><a href="#business">办理</a><a href="#model">模型</a><a href="#screen">界面</a></nav></div></header>
+<nav><a href="#knowledge">检索</a><a href="#reports">问数</a><a href="#business">办理</a><a href="#performance">性能</a><a href="#model">模型</a><a href="#screen">界面</a></nav></div></header>
 <main class="wrap" id="top">
 <div class="hero">
 <h1>旅游智能助理平台<br>实验与验收记录</h1>
@@ -137,7 +199,7 @@ body = f"""
 <div class="pair"><article><b>XY1001　普通房</b><h3>18:00 前可免费取消</h3><p>截至入住前一天北京时间 18 点，可退回剩余已付金额。截止后需人工核对首晚费用。</p></article>
 <article><b>XY1002　限时特价房</b><h3>预订后不可退</h3><p>同一家酒店、相同入住日，特价房适用独立条款，自助可退金额为零。</p></article></div>
 <h3>前三个片段命中预期条款的比例</h3>
-<p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation['embedding'])}，混合检索使用 RRF，常数为 60。</p>
+<p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation["embedding"])}，混合检索使用 RRF，常数为 60。</p>
 <div class="bars">{bars}</div>
 <p>新增的 80 道题按地点与路线模板构造。混合检索遇到地点手册时会保留语义首选并优先展示不同文档。展开下表可以核对每种方法返回的标题。仅凭这套小样本不能判断各方法在其他资料上的优劣。</p>
 <details class="block"><summary>检查 {n} 道题的召回结果</summary>
@@ -157,6 +219,7 @@ body = f"""
 {table(["场景", "执行回执", "订单状态", "新增退款", "相关审计事件"], flows)}
 <p class="note">重复确认复用首次回执。越权请求未改变原订单，表中仅列该确认卡实际产生的事件。</p>
 </section>
+{performance_section()}
 <section id="model"><h2>DeepSeek V4.1 Flash 联调</h2>
 <p>三轮对话共调用 {len(calls)} 次，{no_thinking} 次返回思考 token 为 0。请求的输入、输出 token 合计 {total_tokens}。模型标识为 <code>deepseek-flash</code>，请求明确关闭思考。</p>
 {table(["点击问题查看答复节选", "调用次数", "首段就绪", "请求总耗时", "引用数"], run_table)}
@@ -170,5 +233,6 @@ body = f"""
 """
 template = Path(__file__).with_name("report_template.html").read_text(encoding="utf-8")
 (DOC / "实验与验收.html").write_text(
-    "\n".join(line.rstrip() for line in template.replace("{{report}}", body).splitlines())+"\n", encoding="utf-8"
+    "\n".join(line.rstrip() for line in template.replace("{{report}}", body).splitlines()) + "\n",
+    encoding="utf-8",
 )

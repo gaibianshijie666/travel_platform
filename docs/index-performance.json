@@ -1,0 +1,13 @@
+{
+  "baseline_commit": "a16cc80",
+  "measurement": "One local run per version. Write time is from successful BEGIN IMMEDIATE to the commit hook, excluding commit flush.",
+  "fixture": {"database": "temporary SQLite", "store": "chroma", "embedding": "bge-m3-int8-4de13258", "before_chunks": 520, "after_chunks": 521},
+  "before": [
+    {"operation":"upload","elapsed_ms":23686.2,"write_ms":23681.2,"chunks":521,"reused":0},
+    {"operation":"rebuild","elapsed_ms":30423.0,"write_ms":30384.8,"chunks":521,"reused":0}
+  ],
+  "after": [
+    {"operation":"upload","elapsed_ms":603.6,"write_ms":477.8,"chunks":521,"reused":520},
+    {"operation":"rebuild","elapsed_ms":32294.8,"write_ms":691.5,"chunks":521,"reused":0}
+  ]
+}

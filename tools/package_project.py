@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import re
+import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -47,37 +48,50 @@ TREES = {
 def build(target: Path) -> None:
     files = [ROOT / name for name in FILES]
     for base, types in TREES.items():
-        files.extend(
-            sorted(
-                p for p in (ROOT / base).rglob("*") if p.is_file() and p.suffix in types
-            )
-        )
-    assert ROOT / "frontend/dist/index.html" in files
+        files.extend(sorted(p for p in (ROOT / base).rglob("*") if p.is_file() and p.suffix in types))
+    if ROOT / "frontend/dist/index.html" not in files:
+        raise RuntimeError("请先构建前端")
     blobs = {}
     for file in files:
+        relative = file.relative_to(ROOT)
         if (
-            not file.resolve().is_relative_to(ROOT)
-            or file.is_symlink()
-            or file.name == ".env"
+            any(mark in relative.as_posix() for mark in ("开题", "论文", "答辩"))
+            or any(
+                part in {"data", ".local", ".venv", "node_modules", "__pycache__", "test-results"}
+                for part in relative.parts
+            )
+            or (file.name.startswith(".env") and relative.as_posix() != "backend/.env.example")
+            or file.name.endswith((".pem", ".key", ".sqlite", ".db", ".onnx"))
         ):
+            raise RuntimeError(f"禁止打包本机文件或非项目资料 {relative}")
+        if not file.resolve().is_relative_to(ROOT) or file.is_symlink() or file.name == ".env":
             raise RuntimeError(f"Unexpected file {file.name}")
         data = file.read_bytes()
-        if re.search(rb"sk-[a-zA-Z0-9_\-]{21,}", data) or re.search(
-            rb"(?m)^LLM_API_KEY=[^\r\n#\s]+", data
-        ):
+        if re.search(
+            rb"sk-[a-zA-Z0-9_\-]{21,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN [A-Z ]*PRIVATE KEY",
+            data,
+        ) or re.search(rb"(?m)^LLM_API_KEY=[^\r\n#\s]+", data):
             raise RuntimeError(f"Credential check failed for {file.name}")
         blobs[file.relative_to(ROOT).as_posix()] = data
+    for url in re.findall(rb'(?:href|src)="(/[^"]+)"', blobs["frontend/dist/index.html"]):
+        if "frontend/dist" + url.decode("utf-8") not in blobs:
+            raise RuntimeError(f"缺失前端资源 {url!r}")
+    if target.suffix.lower() != ".zip" or target.is_symlink():
+        raise RuntimeError("请指定普通 ZIP 文件")
     target.parent.mkdir(exist_ok=True, parents=True)
-    with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=8) as package:
-        for name, data in sorted(blobs.items()):
-            package.writestr("travel_platform/" + name, data)
-    with ZipFile(target) as package:
-        assert package.testzip() is None
-        assert len(package.namelist()) == len(blobs)
-        assert not any(
-            n.endswith("/.env") or "/data/" in n or "node_modules/" in n
-            for n in package.namelist()
-        )
+    # 先验证临时产物，再原子替换；失败不会留下半个包或破坏上次交付。
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".pack-") as folder:
+        candidate = Path(folder) / target.name
+        with ZipFile(candidate, "w", ZIP_DEFLATED, compresslevel=8) as package:
+            for name, data in sorted(blobs.items()):
+                package.writestr("travel_platform/" + name, data)
+        with ZipFile(candidate) as package:
+            if package.testzip() or len(package.namelist()) != len(blobs):
+                raise RuntimeError("交付包结构校验失败")
+            for name, data in blobs.items():
+                if package.read("travel_platform/" + name) != data:
+                    raise RuntimeError(f"打包内容校验失败 {name}")
+        candidate.replace(target)
     print(
         f"{len(blobs)} files, {target.stat().st_size} bytes, SHA256 {hashlib.sha256(target.read_bytes()).hexdigest()}"
     )
@@ -85,7 +99,5 @@ def build(target: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--output", type=Path, default=ROOT / "交付" / "行屿旅行-源码与演示.zip"
-    )
+    parser.add_argument("--output", type=Path, default=ROOT / "交付" / "行屿旅行-源码与演示.zip")
     build(parser.parse_args().output)

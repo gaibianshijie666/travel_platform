@@ -14,15 +14,20 @@ from app.bootstrap import initialize
 from app.config import ROOT, settings
 from app.core.common import BusinessError
 from app.core.permissions import PermissionDenied
+from app.orchestrator import history
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.demo_enabled:
         await asyncio.to_thread(initialize)
-    yield
-    if chat._jobs:
-        await asyncio.gather(*chat._jobs, return_exceptions=True)
+        await asyncio.to_thread(history.recover_stale)
+    try:
+        yield
+    finally:
+        # 正在登记的会话可能派发新的处理任务，直到两类任务都完成才退出。
+        while chat._jobs:
+            await asyncio.gather(*tuple(chat._jobs), return_exceptions=True)
 
 
 def create_app() -> FastAPI:

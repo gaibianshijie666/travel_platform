@@ -1,6 +1,6 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { state, dayAfter, request, post } from '../api/client.js'
+import { computed, nextTick, ref, reactive, onMounted, onBeforeUnmount, toRaw, watch } from 'vue'
+import { state, dayAfter, request } from '../api/client.js'
 import TripResult from '../components/TripResult.vue'
 const form = reactive({
   city: '大理',
@@ -19,48 +19,109 @@ const options = ref(null),
   error = ref(''),
   sample = ref(false)
 const storage = 'xingyu.trip.' + state.user.id
+const previousPlan = ref(null),
+  initializing = ref(false),
+  resultAnchor = ref(null),
+  saved = ref(false)
+const draftKey = storage + '.editing'
+const inputs = Object.keys(form)
+function read(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || 'null')
+  } catch {
+    return null
+  }
+}
+function write(key, value) {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value))
+    else sessionStorage.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
+function apply(prefs) {
+  for (const key of inputs) form[key] = structuredClone(toRaw(prefs[key]))
+}
+const dirty = computed(
+  () =>
+    plan.value &&
+    inputs.some((k) => JSON.stringify(form[k] || null) !== JSON.stringify(plan.value.preferences[k] || null)),
+)
+watch(form, () => {
+  if (!initializing.value) write(draftKey, dirty.value || !plan.value ? form : null)
+})
+function reset() {
+  if (!plan.value) return
+  apply(plan.value.preferences)
+  error.value = ''
+}
+function undo() {
+  if (!previousPlan.value) return
+  plan.value = previousPlan.value
+  previousPlan.value = null
+  reset()
+  saved.value = write(storage, plan.value)
+  sample.value = false
+}
+let controller
+onBeforeUnmount(() => controller?.abort())
 async function build(initial = false, exclude = '') {
-  if (busy.value) return
+  if (busy.value || (exclude && dirty.value)) return
   error.value = ''
   busy.value = true
+  controller = new AbortController()
   try {
     const input = exclude
       ? { ...plan.value.preferences, avoid: [...plan.value.preferences.avoid, exclude] }
       : { ...form, budget: form.budget || null }
-    const result = await post('/trips/plan', { ...input, use_ai: !initial })
+    const result = await request('/trips/plan', {
+      method: 'POST',
+      body: { ...input, use_ai: !initial },
+      signal: controller.signal,
+    })
+    previousPlan.value = exclude ? plan.value : null
     plan.value = result
     sample.value = initial
     if (!initial) {
-      Object.assign(form, structuredClone(result.preferences))
-      try {
-        sessionStorage.setItem(storage, JSON.stringify(result))
-      } catch {
-        /* 浏览器禁用存储时仅保留页面状态 */
-      }
+      apply(result.preferences)
+      saved.value = write(storage, result)
+      write(draftKey, null)
+      await nextTick()
+      if (!exclude && window.innerWidth < 740) resultAnchor.value?.scrollIntoView({ block: 'start' })
     }
   } catch (e) {
-    error.value = e.message
+    if (e.name !== 'AbortError') error.value = e.message
   } finally {
     busy.value = false
   }
 }
-onMounted(async () => {
-  try {
-    options.value = await request('/trips/options')
-    let saved
-    try {
-      saved = JSON.parse(sessionStorage.getItem(storage) || 'null')
-    } catch {
-      saved = null
-    }
-    if (saved?.preferences?.start >= dayAfter(0)) {
-      Object.assign(form, structuredClone(saved.preferences))
-      plan.value = saved
-    } else await build(true)
-  } catch (e) {
-    error.value = e.message
+async function init() {
+  if (initializing.value) return
+  initializing.value = true
+  error.value = ''
+  controller = new AbortController()
+  const stored = read(storage),
+    draft = read(draftKey)
+  if (stored?.preferences?.start >= dayAfter(0) && stored.days?.length) {
+    apply(stored.preferences)
+    plan.value = stored
+    saved.value = true
   }
-})
+  try {
+    options.value = await request('/trips/options', { signal: controller.signal })
+    if (!plan.value) await build(true)
+    if (draft?.start >= dayAfter(0) && options.value.cities[draft.city] && inputs.every((k) => k in draft))
+      apply(draft)
+  } catch (e) {
+    if (e.name !== 'AbortError') error.value = e.message
+  } finally {
+    await nextTick()
+    initializing.value = false
+  }
+}
+onMounted(init)
 </script>
 <template>
   <div class="page trips">
@@ -162,20 +223,32 @@ onMounted(async () => {
         </div>
       </fieldset>
     </form>
-    <p v-if="error" class="notice bad" role="alert">{{ error }} {{ plan ? '下方仍是上次的行程。' : '' }}</p>
-    <div class="status muted small" aria-live="polite">
-      {{
-        busy
-          ? '正在核对路线、停留时间和预算…'
-          : sample
-            ? '以下是本地示例，修改条件后点击规划按钮。'
-            : '最近生成的行程保存在当前浏览器标签页。'
-      }}
+    <p v-if="error" class="notice bad" role="alert">
+      {{ error }} {{ plan ? '下方仍是上次的行程。' : '' }}
+      <button class="link" v-if="!options" @click="init">重新加载</button>
+    </p>
+    <div class="status muted small" ref="resultAnchor" aria-live="polite">
+      <span v-if="busy || initializing"
+        ><Icon class="spin" name="loading" :size="14" />
+        {{ busy ? '正在核对路线、停留时间和预算…' : '正在加载目的地…' }}</span
+      >
+      <template v-else-if="dirty"
+        ><span>规划条件已修改，生成后更新下方路线。</span
+        ><button class="link" @click="reset">还原条件</button></template
+      >
+      <template v-else-if="previousPlan"
+        ><span>已重新安排行程。</span
+        ><button class="link" @click="undo"><Icon name="back" :size="14" />撤销换站</button></template
+      >
+      <span v-else-if="sample">以下是本地示例，修改条件后点击规划按钮。</span>
+      <span v-else-if="plan">{{
+        saved ? '最近生成的行程已保存在当前标签页。' : '当前浏览器无法保存行程，离开前请记录。'
+      }}</span>
     </div>
     <TripResult
       v-if="plan"
       :inert="busy"
-      :key="JSON.stringify(plan.preferences)"
+      :can-replace="!!options && !dirty && !busy"
       :plan="plan"
       @exclude="build(false, $event)"
     />
@@ -247,6 +320,12 @@ select:focus {
   color: var(--orange);
 }
 .status {
+  scroll-margin-top: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   margin: -8px 2px;
 }
 .submit .el-button {
@@ -258,6 +337,14 @@ select:focus {
   }
 }
 @media (max-width: 680px) {
+  input,
+  select {
+    font-size: 16px;
+    height: 42px;
+  }
+  .interests button {
+    min-height: 36px;
+  }
   .controls {
     grid-template-columns: 1fr 1.2fr;
   }

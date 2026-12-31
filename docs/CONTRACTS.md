@@ -58,3 +58,30 @@ sequenceDiagram
 - 登录后 GET `/api/trips/options` 获取可选城市、地点名与兴趣，POST `/api/trips/plan` 接受 city、start、days、people、pace、interests、budget、avoid、notes、use_ai。仅 city 必填，日期为北京时间自然日。预算为全员总额，留空不限。返回 preferences、days、活动餐饮交通分项、总额、规划方式与使用说明。无可行预算时返回 400，参数无效返回 422。
 - SSE 的 data 事件可带 itinerary，与独立规划接口同形。对话请求采用已有的 request_id 进行幂等回读。
 - GET `/api/stats/overview` 接受 comparison（空、同比、环比），新增 avg_order、refund_rate、repurchase。经营问数响应中的 additional 保存其余指标的完整分析。对照结果包含基期时间、总量、变化与 SQL；按城市或酒店汇总时，行内可核对 baseline 和 change。
+
+
+## 连接中断与重放
+
+```mermaid
+sequenceDiagram
+    participant C as 对话页
+    participant A as 对话接口
+    participant DB as 业务库
+    C->>A: POST /chat/stream，携带 request_id
+    A->>DB: 登记会话与轮次，按账号及请求号去重
+    A-->>C: session，token 和心跳
+    Note over C,A: 连接可能在登记或返回内容时中断
+    A->>DB: 核验当前权限，写入终态与上下文
+    opt 写入结果不确定
+        A->>DB: 在独立事务读取已有结果，仍在运行则标记中断
+    end
+    C->>A: GET /chat/requests/{request_id}
+    A-->>C: 仅返回有权访问的原回执
+    C->>A: GET /chat/sessions/{sid}
+    A-->>C: 最新消息与已有确认卡
+```
+
+- 处理状态为 running、completed、failed 或 interrupted。流式读取在 45 秒内未见响应或心跳会结束本次连接，页面只读回查，不自动重新提交消息或确认。已接收的任务由服务端托管，正常退出时等待任务结束。
+- 同一账号重复提交相同请求编号时回放原结果。若内容或明确指定的会话不一致则返回 409。回执返回 404 时不推断操作已成功或失败，应先核对会话、待办和订单。权限变化后旧回执仍会执行会话版本校验。
+- 失败与超时均保留已有确认卡和业务结果。首字计时仅用于观测，计时写入失败或客户端早退时可以为空。
+- GET /api/auth/mode 的 embedding 展示当前发布代的编码器。POST /api/documents 和 POST /api/documents/rebuild 返回 reused_vectors，后者为全量重建，固定为 0。

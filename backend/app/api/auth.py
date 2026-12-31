@@ -8,7 +8,8 @@ from app.config import settings
 from app.core.common import today
 from app.core.db import get_db
 from app.core.security import create_token, verify_password
-from app.models import User
+from app.engines.rag.store import BGE_MODEL
+from app.models import KnowledgeIndex, User
 
 router = APIRouter(prefix="/auth", tags=["身份与环境"])
 
@@ -31,13 +32,22 @@ def profile(user: User) -> dict:
 
 
 @router.get("/mode")
-def mode() -> dict:
+def mode(db: Session = Depends(get_db)) -> dict:
+    index = db.get(KnowledgeIndex, 1)
+    labels = {BGE_MODEL: "BGE-M3 · 1024 维（本地）", "zh-features-v1": "字词特征向量 · 768 维"}
+    embedding = labels.get(index.embedding, "未知编码器") if index and index.generation else "待建立索引"
+    if (
+        index
+        and index.embedding == BGE_MODEL
+        and not all((settings.bge_dir / name).is_file() for name in ("model_int8.onnx", "tokenizer.json"))
+    ):
+        embedding = "BGE-M3 权重缺失，使用关键词检索"
     return {
         "demo": settings.demo_enabled,
         "model": "DeepSeek V4.1 Flash" if settings.llm_api_key else "",
         "model_id": settings.llm_model if settings.llm_api_key else "",
         "thinking": False,
-        "embedding": "字词特征向量（无需模型）",
+        "embedding": embedding,
         "today": today(),
     }
 
