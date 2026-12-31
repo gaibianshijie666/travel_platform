@@ -29,3 +29,21 @@ test('没有 done 事件必须提示恢复，不把半段内容当成完成', as
     /传输中断/,
   )
 })
+
+test('SSE 心跳也应重置断流计时器', async () => {
+  let bytes = 0
+  const stream = new ReadableStream({
+    start(ctrl) {
+      const enc = new TextEncoder()
+      ctrl.enqueue(enc.encode(': ping\n\n'))
+      ctrl.enqueue(enc.encode('event: done\ndata: {}\n\n'))
+      ctrl.close()
+    },
+  })
+  await readEvents(
+    stream,
+    () => {},
+    () => bytes++,
+  )
+  assert.equal(bytes, 2)
+})

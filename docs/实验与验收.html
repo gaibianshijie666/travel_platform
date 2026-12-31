@@ -83,7 +83,7 @@ summary:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid #41
 </head><body>
 
 <header><div class="wrap between"><a class="brand" href="#top"><img alt="" src="../frontend/public/favicon.svg">行屿旅行</a>
-<nav><a href="#knowledge">检索</a><a href="#reports">问数</a><a href="#business">办理</a><a href="#model">模型</a><a href="#screen">界面</a></nav></div></header>
+<nav><a href="#knowledge">检索</a><a href="#reports">问数</a><a href="#business">办理</a><a href="#performance">性能</a><a href="#model">模型</a><a href="#screen">界面</a></nav></div></header>
 <main class="wrap" id="top">
 <div class="hero">
 <h1>旅游智能助理平台<br>实验与验收记录</h1>
@@ -364,6 +364,21 @@ WHERE travel_order.city = &#x27;三亚&#x27; AND travel_order.paid_at &gt;= &#x2
 <div class="table"><table><thead><tr><th>场景</th><th>执行回执</th><th>订单状态</th><th>新增退款</th><th>相关审计事件</th></tr></thead><tbody><tr><td>正常确认</td><td>执行成功</td><td>已取消</td><td>1</td><td><small>action.create → action.confirm</small></td></tr><tr><td>确认前订单已完成</td><td>条件变化，已失效</td><td>已完成</td><td>0</td><td><small>action.create → action.invalidated</small></td></tr><tr><td>重复确认</td><td>执行成功</td><td>已取消</td><td>1</td><td><small>action.create → action.confirm → action.replay</small></td></tr><tr><td>主动撤回</td><td>已撤回</td><td>已支付</td><td>0</td><td><small>action.create → action.rejected</small></td></tr><tr><td>其他账号尝试确认</td><td>已拒绝</td><td>已支付</td><td>0</td><td><small>action.create</small></td></tr></tbody></table></div>
 <p class="note">重复确认复用首次回执。越权请求未改变原订单，表中仅列该确认卡实际产生的事件。</p>
 </section>
+
+<section id="performance"><h2>本机并发与知识库发布</h2>
+<p>六项共 600 / 600 次成功，预热错误 0 次。单进程回环 HTTP，4 个并发客户端，每项先预热 8 次，再测 100 次。下表延迟单位为毫秒。</p>
+<p class="meta">Windows · Python 3.12.10 · SQLite · chroma · bge-m3-int8-4de13258</p>
+<div class="table"><table><thead><tr><th>场景</th><th>成功数</th><th>错误率</th><th>成功请求/秒</th><th>P50</th><th>P95</th><th>P99</th></tr></thead><tbody><tr><td>酒店筛选</td><td>100/100</td><td>0.0%</td><td>332.39</td><td>10.69</td><td>26.26</td><td>31.41</td></tr><tr><td>订单列表</td><td>100/100</td><td>0.0%</td><td>412.01</td><td>9.61</td><td>11.46</td><td>12.22</td></tr><tr><td>行程规划</td><td>100/100</td><td>0.0%</td><td>45.68</td><td>86.45</td><td>114.73</td><td>130.7</td></tr><tr><td>经营看板</td><td>100/100</td><td>0.0%</td><td>42.67</td><td>93.08</td><td>107.81</td><td>123.08</td></tr><tr><td>知识检索</td><td>100/100</td><td>0.0%</td><td>54.52</td><td>71.45</td><td>79.04</td><td>81.69</td></tr><tr><td>订单对话</td><td>100/100</td><td>0.0%</td><td>89.01</td><td>43.13</td><td>56.54</td><td>65.66</td></tr></tbody></table></div>
+<p class="note">逐场景执行，百分位按成功请求的最近秩计算。固定问题走本地业务与知识检索，未计入在线模型、外部底图、广域网和浏览器绘制。此结果只反映本机小样本。</p>
+<h3>SQLite 写入排队前后</h3>
+<div class="table"><table><thead><tr><th>订单对话</th><th>P50</th><th>P95</th><th>P99</th></tr></thead><tbody><tr><td>调整前 · 首字</td><td>9.34</td><td>88.59</td><td>450.28</td></tr><tr><td>调整前 · 完整响应</td><td>11.28</td><td>166.61</td><td>570.04</td></tr><tr><td>调整后 · 首字</td><td>32.75</td><td>45.08</td><td>55.0</td></tr><tr><td>调整后 · 完整响应</td><td>43.13</td><td>56.54</td><td>65.66</td></tr></tbody></table></div>
+<p>订单咨询包含登记、业务核对、保存回复及首字计时。同进程写入先排队，再领取数据库连接，减少同时争抢 SQLite 写锁的请求。请同时比较中位和尾部耗时；首字从发起请求到客户端读到首个有效文本片段。</p>
+<h3>上传新资料时复用旧向量</h3>
+<div class="table"><table><thead><tr><th>操作</th><th>原总耗时</th><th>现总耗时</th><th>原写事务</th><th>现写事务</th><th>复用片段</th></tr></thead><tbody><tr><td>新增一段</td><td>23686.2</td><td>603.6</td><td>23681.2</td><td>477.8</td><td>520</td></tr><tr><td>手动全量重建</td><td>30423.0</td><td>32294.8</td><td>30384.8</td><td>691.5</td><td>0</td></tr></tbody></table></div>
+<p>两版分别测一次，起始 520 个片段，上传后 521 个。写事务从取得 SQLite 写锁到提交前计时。手动重建会重新计算全部向量，推理阶段已移到写事务外。总耗时受本机负载影响。</p>
+<p class="note">原始记录　<a href="performance-before.json">排队调整前</a>　<a href="performance.json">调整后</a>　<a href="index-performance.json">发布耗时</a></p>
+</section>
+
 <section id="model"><h2>DeepSeek V4.1 Flash 联调</h2>
 <p>三轮对话共调用 4 次，4 次返回思考 token 为 0。请求的输入、输出 token 合计 1425。模型标识为 <code>deepseek-flash</code>，请求明确关闭思考。</p>
 <div class="table"><table><thead><tr><th>点击问题查看答复节选</th><th>调用次数</th><th>首段就绪</th><th>请求总耗时</th><th>引用数</th></tr></thead><tbody><tr><td><details><summary>你好</summary><p>你好！我是行屿旅行助理，可以帮你搜索酒店、查询酒店资料，也可以模拟下单。请问有什么可以帮你？</p></details></td><td>1</td><td>506 ms</td><td>723 ms</td><td>0</td></tr><tr><td><details><summary>想在大理住一晚，每晚三百元以内</summary><p>大理，2026-12-31 入住，一间一晚，¥300 以内。找到 5 种房型，按酒店评分排列。</p></details></td><td>1</td><td>563 ms</td><td>572 ms</td><td>0</td></tr><tr><td><details><summary>大理洱海环湖怎么玩？</summary><p>洱海周长约120公里，环湖是大理旅行核心体验。 [1]
@@ -371,7 +386,7 @@ WHERE travel_order.city = &#x27;三亚&#x27; AND travel_order.paid_at &gt;= &#x2
 汽车租金约200-300元/天，一天可完整环湖。 [1]
 海西看田园与苍山，海东看湖景日落。 [1]</p></details></td><td>2</td><td>1362 ms</td><td>1371 ms</td><td>3</td></tr></tbody></table></div>
 <p class="note">这是三条独立的线上样例。首段耗时按后端准备发送时刻记录，未计真实终端的网络与绘制。固定题集离线运行，结果不代表该大模型的通用准确率。</p></section>
-<section id="screen"><h2>界面实测</h2><div class="shots"><button type="button" data-src="screens/traveler.png" aria-pressed="true">旅行助理</button><button type="button" data-src="screens/hotels.png" aria-pressed="false">找酒店</button><button type="button" data-src="screens/orders.png" aria-pressed="false">我的订单</button><button type="button" data-src="screens/stats.png" aria-pressed="false">经营看板</button><button type="button" data-src="screens/knowledge.png" aria-pressed="false">知识库</button><button type="button" data-src="screens/mobile.png" aria-pressed="false">手机宽度</button><button type="button" data-src="screens/login.png" aria-pressed="false">登录</button></div>
+<section id="screen"><h2>界面实测</h2><div class="shots"><button type="button" data-src="screens/traveler.png" aria-pressed="true">旅行助理</button><button type="button" data-src="screens/draft.png" aria-pressed="false">对话草稿</button><button type="button" data-src="screens/trip.png" aria-pressed="false">行程规划</button><button type="button" data-src="screens/trip-mobile.png" aria-pressed="false">手机路线</button><button type="button" data-src="screens/hotels.png" aria-pressed="false">找酒店</button><button type="button" data-src="screens/orders.png" aria-pressed="false">我的订单</button><button type="button" data-src="screens/stats.png" aria-pressed="false">经营看板</button><button type="button" data-src="screens/knowledge.png" aria-pressed="false">知识库</button><button type="button" data-src="screens/mobile.png" aria-pressed="false">手机宽度</button><button type="button" data-src="screens/login.png" aria-pressed="false">登录</button></div>
 <figure><img id="shot" alt="旅行助理" src="screens/traveler.png"></figure>
 <p>Windows 11 和 Chromium 下验证了桌面和手机宽度的浏览器界面。测试使用模拟酒店与订单，不包含真实支付渠道。</p>
 </section>

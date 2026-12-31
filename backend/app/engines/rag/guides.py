@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import select
 
 from app.engines.places import PLACES, distance
-from app.engines.rag.ingest import make_document
+from app.engines.rag.ingest import prepare_document
 from app.models import Document
 
 SOURCE = "行屿路线手册 · 演示估算，非官方报价"
@@ -67,7 +67,7 @@ def missing(db):
     return [(city, name, sections) for city, name, sections in guides() if (city, name) not in existing]
 
 
-def install(db):
+def prepare(db):
     for city, name, sections in missing(db):
         body = "# " + name + "\n" + "\n".join(f"## {heading}\n{text}" for heading, text in sections.items())
-        make_document(db, name, body, city=city, source=SOURCE, valid_from=date(2020, 1, 1))
+        yield prepare_document(db, name, body, city=city, source=SOURCE, valid_from=date(2020, 1, 1))

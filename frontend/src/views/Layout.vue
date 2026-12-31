@@ -132,11 +132,11 @@ async function openCard(id) {
             <p>
               {{
                 state.mode.model
-                  ? '模型帮助理解问题和组织回答。订单核对、退款和统计使用业务数据。'
+                  ? '模型辅助意图识别、行程选点和有来源的问答。天气等公开信息可联网搜索。订单、退款和统计由本地业务服务核对。'
                   : '当前按规则识别问题，通过知识库原文回答，不调用在线模型。'
               }}
             </p>
-            <p>检索向量 · {{ state.mode.embedding }}</p>
+            <p>检索向量 · {{ state.mode.embedding || '暂未获取索引信息' }}</p>
             <p>订单及资金均为模拟数据。</p>
           </el-popover>
           <button class="pending-link" aria-label="待确认事项" @click="showInbox">

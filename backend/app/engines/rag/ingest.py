@@ -18,7 +18,7 @@ def _key(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def make_document(
+def prepare_document(
     db: Session,
     name: str,
     body: str,
@@ -72,6 +72,11 @@ def make_document(
         valid_to=valid_to,
         version=old.version + 1 if old else 1,
     )
+    return doc
+
+
+def make_document(db: Session, name: str, body: str, **options) -> Document:
+    doc = prepare_document(db, name, body, **options)
     db.add(doc)
     db.flush()
     return doc

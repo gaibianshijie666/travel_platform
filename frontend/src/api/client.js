@@ -54,7 +54,7 @@ export async function request(path, { method = 'GET', body, signal, stream = fal
   try {
     response = await fetch('/api' + path, { method, headers, body, signal, cache: 'no-store' })
   } catch (e) {
-    if (e.name === 'AbortError') throw e
+    if (e.name === 'AbortError' || e.name === 'TimeoutError') throw e
     throw new Error('连接中断，请确认本地服务已启动，再刷新页面。')
   }
   if (!response.ok) {

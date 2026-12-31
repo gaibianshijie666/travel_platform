@@ -46,15 +46,55 @@ const shortcut = computed(() =>
         '成都有哪些美食？',
       ],
 )
-const storage = 'xingyu.pending.' + state.user.id
+// 草稿和请求号仅在本标签页保存，按账号与会话隔离，建议按钮不覆盖输入中的下一句。
+const namespace = 'xingyu.chat.' + state.user.id + '.'
+const following = ref(true),
+  offline = ref(!navigator.onLine),
+  checking = ref(false),
+  restored = ref(false)
 let controller,
   cycle = 0,
-  retryId
+  readSequence = 0,
+  retryId,
+  scope = '',
+  pending = null
+function cache(field, value) {
+  try {
+    const key = namespace + scope + '.' + field
+    if (value === undefined) return sessionStorage.getItem(key)
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // 无可用存储空间时仍可在页面内继续对话。
+  }
+}
+function edit() {
+  restored.value = false
+  cache('draft', input.value)
+  resize()
+}
+function track() {
+  const pane = list.value
+  if (pane) following.value = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 85
+}
 async function bottom(force = false) {
   await nextTick()
+  if (force) following.value = true
   const pane = list.value
-  if (pane && (force || pane.scrollHeight - pane.scrollTop - pane.clientHeight < 180))
-    pane.scrollTop = pane.scrollHeight
+  if (pane && following.value) pane.scrollTop = pane.scrollHeight
+}
+function adoptSession(sid) {
+  if (active.value === sid) return
+  cache('draft', '')
+  cache('pending', '')
+  scope = String(sid)
+  active.value = sid
+  cache('draft', input.value)
+  router.replace('/chat/' + sid)
+}
+function clearPending() {
+  pending = null
+  cache('pending', '')
 }
 function resize() {
   const el = editor.value
@@ -72,88 +112,148 @@ async function nextTrip() {
   }
 }
 async function restore(id, scroll = true, version = cycle) {
+  clearTimeout(retryId)
+  retryId = undefined
+  const sequence = ++readSequence
   try {
-    const data = await request('/chat/sessions/' + id)
-    if (version !== cycle) return
+    const data = await request('/chat/sessions/' + id, { signal: AbortSignal.timeout(25000) })
+    if (version !== cycle || sequence !== readSequence) return
     const running = data.turns.at(-1)?.status === 'running'
     turns.value = data.turns
     busy.value = running
-    if (!running) sessionStorage.removeItem(storage)
-    else retryId = setTimeout(() => restore(id, true, version), 1300)
-    if (scroll) bottom(true)
+    error.value = ''
+    if (running) retryId = setTimeout(() => restore(id, false, version), 1800)
+    if (scroll || following.value) bottom(scroll)
+  } catch (e) {
+    if (version !== cycle || sequence !== readSequence) return
+    error.value = e.name === 'TimeoutError' ? '读取会话超时，请重试。' : e.message
+    busy.value = false
+  }
+}
+async function recover(version = cycle) {
+  if (checking.value || version !== cycle) return
+  checking.value = true
+  try {
+    if (pending) {
+      const saved = await request('/chat/requests/' + pending.id, { signal: AbortSignal.timeout(25000) })
+      if (version !== cycle) return
+      adoptSession(saved.session_id)
+      clearPending()
+    }
+    if (active.value) await restore(active.value, false, version)
   } catch (e) {
     if (version !== cycle) return
-    error.value = e.message
+    if (e.status === 404) {
+      if (!input.value && pending?.text) {
+        input.value = pending.text
+        cache('draft', input.value)
+        await nextTick()
+        if (version !== cycle) return
+        resize()
+      }
+      clearPending()
+      error.value = '尚未查到本次请求，请先检查历史记录和待确认事项。'
+    } else {
+      error.value = '暂时无法核对回复。恢复连接后只会读取原请求，不会重复发送。'
+    }
     busy.value = false
+  } finally {
+    if (version === cycle) checking.value = false
   }
 }
 async function load() {
   const sid = Number(route.params.sid) || null
-  if (sid && sid === active.value && busy.value) return
+  if (sid && sid === active.value && (busy.value || checking.value)) return
   const version = ++cycle
   controller?.abort()
   clearTimeout(retryId)
   active.value = sid
   error.value = ''
-  input.value = typeof route.query.draft === 'string' ? route.query.draft.slice(0, 1200) : ''
+  const prefill = typeof route.query.draft === 'string' ? route.query.draft.slice(0, 1200) : ''
+  scope = String(sid || (prefill ? 'prefill.' + prefill : 'new'))
+  const draft = cache('draft')
+  input.value = draft || prefill
+  restored.value = !!draft
+  try {
+    pending = JSON.parse(cache('pending') || 'null')
+  } catch {
+    clearPending()
+  }
   turns.value = []
+  following.value = true
+  checking.value = false
   busy.value = false
   loading.value = true
-  if (sid) await restore(sid, true, version)
-  else {
-    await nextTrip()
-    const req = sessionStorage.getItem(storage)
-    if (req && !route.query.new && !route.query.draft && version === cycle) {
-      try {
-        const turn = await request('/chat/requests/' + req)
-        if (version === cycle) await router.replace('/chat/' + turn.session_id)
-      } catch (e) {
-        if (e.status === 404) sessionStorage.removeItem(storage)
-        else error.value = e.message
-      }
-    }
-  }
+  if (pending) await recover(version)
+  else if (sid) await restore(sid, true, version)
+  else await nextTrip()
   if (version === cycle) {
     loading.value = false
     await nextTick()
     resize()
+    if (turns.value.length) bottom(true)
   }
 }
+function retry() {
+  if (checking.value || loading.value || busy.value) return
+  if (active.value || pending) recover()
+  else error.value = ''
+}
+function connectionChanged() {
+  offline.value = !navigator.onLine
+  if (!offline.value) {
+    if (error.value && (active.value || pending)) retry()
+    if (busy.value && retryId) restore(active.value, false)
+    Promise.all([refreshSessions(), refreshActions()]).catch(notifyError)
+  }
+}
+window.addEventListener('online', connectionChanged)
+window.addEventListener('offline', connectionChanged)
 watch(() => route.fullPath, load, { immediate: true })
 watch(
   () => state.revision,
   () => {
-    if (!busy.value) active.value ? restore(active.value, false) : nextTrip()
+    if (!busy.value && !checking.value && !loading.value && !pending)
+      active.value ? restore(active.value, false) : nextTrip()
   },
 )
 onBeforeUnmount(() => {
   ++cycle
   controller?.abort()
   clearTimeout(retryId)
+  window.removeEventListener('online', connectionChanged)
+  window.removeEventListener('offline', connectionChanged)
 })
 
 async function send(value) {
   const message = (value || input.value).trim()
-  if (!message || busy.value || loading.value) return
+  if (!message || busy.value || loading.value || checking.value || pending || error.value) return
   const version = cycle
+  // 发送之后忽略更早的只读刷新，避免旧快照覆盖正在接收的新消息。
+  ++readSequence
   const id = crypto.randomUUID()
   const body = { request_id: id, message, session_id: active.value }
   error.value = ''
-  input.value = ''
+  if (!value) {
+    input.value = ''
+    edit()
+  }
   turns.value.push({ ...body, status: 'running', answer: '' })
   const turn = turns.value.at(-1)
   busy.value = true
-  sessionStorage.setItem(storage, id)
+  pending = { id, text: message }
+  cache('pending', JSON.stringify(pending))
   controller = new AbortController()
   await nextTick()
+  if (version !== cycle) return
   resize()
   bottom(true)
   try {
     await streamTurn(body, controller.signal, (event, data) => {
       if (version !== cycle) return
       if (event === 'session') {
-        active.value = data.session_id
-        if (!body.session_id) router.replace('/chat/' + data.session_id)
+        adoptSession(data.session_id)
+        clearPending()
       } else if (event === 'token') {
         turn.answer += data.delta
       } else if (event === 'error') throw new Error(data.message)
@@ -162,25 +262,19 @@ async function send(value) {
     })
     if (version !== cycle) return
     await restore(active.value, false, version)
-    bottom(true)
-  } catch (e) {
+  } catch {
     if (version !== cycle) return
-    try {
-      const saved = await request('/chat/requests/' + id)
-      if (version !== cycle) return
-      active.value = saved.session_id
-      if (!route.params.sid) router.replace('/chat/' + saved.session_id)
-      await restore(saved.session_id, true, version)
-    } catch {
-      error.value = e.message + ' 请先核对历史记录或待确认事项。'
-      turn.status = 'interrupted'
-      turn.answer = '本轮未收到完整回执。'
-      busy.value = false
-    }
+    turn.status = 'interrupted'
+    turn.answer ||= '未收到完整回复，正在核对回执。'
+    pending = { id, text: message }
+    cache('pending', JSON.stringify(pending))
+    await recover(version)
+    if (version === cycle && error.value) turn.answer = '未收到完整回复。'
   } finally {
     if (version === cycle) {
-      Promise.all([refreshSessions(), refreshActions()]).catch(notifyError)
-      if (window.innerWidth > 760) editor.value?.focus()
+      if (!offline.value) Promise.all([refreshSessions(), refreshActions()]).catch(notifyError)
+      if (window.innerWidth > 760 && document.activeElement === document.body)
+        editor.value?.focus({ preventScroll: true })
     }
   }
 }
@@ -193,7 +287,7 @@ function keydown(e) {
 </script>
 <template>
   <div class="chat-page">
-    <div class="scroll" ref="list" v-loading="loading">
+    <div class="scroll" ref="list" v-loading="loading" @scroll.passive="track">
       <div class="thread" v-if="!loading">
         <div v-if="!turns.length" class="welcome">
           <section class="panorama">
@@ -245,11 +339,19 @@ function keydown(e) {
     </div>
     <div class="compose-wrap">
       <div class="compose">
+        <button v-if="!following && turns.length" class="latest" @click="bottom(true)">
+          <Icon name="down" :size="14" />回到最新消息
+        </button>
+        <div v-if="offline" class="notice warm" role="status">
+          <Icon name="connect" />网络已断开，联网查询可能不可用。草稿会保留在此标签页。
+        </div>
         <div v-if="error" role="alert" class="notice bad">
           <span class="grow">{{ error }}</span>
-          <button class="link" @click="load">重新查看</button>
+          <button class="link" :disabled="checking" @click="retry">
+            {{ checking ? '核对中…' : active || pending ? '重新查看' : '知道了' }}
+          </button>
         </div>
-        <div v-if="turns.length && !busy" class="quick">
+        <div v-if="turns.length && !busy && !checking && !error" class="quick">
           <button v-for="q in shortcut" :key="q" @click="send(q)">{{ q }}</button>
         </div>
         <div class="composer">
@@ -258,20 +360,23 @@ function keydown(e) {
             rows="1"
             v-model="input"
             @keydown="keydown"
-            @input="resize"
+            @input="edit"
+            :readonly="loading"
             maxlength="1200"
             aria-label="输入消息"
             :placeholder="staff ? '问我订单、退款或经营数据…' : '试试“规划大理三日游，两人预算 1500 元”…'"
           ></textarea>
           <div class="between">
-            <span class="small muted"
-              ><span class="desktop">Enter 发送，Shift + Enter 换行</span
-              ><span v-if="input.length > 900">{{ input.length }} / 1200</span></span
+            <span class="small muted input-hint" :class="{ count: input.length > 900 }" aria-live="polite"
+              ><span v-if="input.length > 900">{{ input.length }} / 1200</span
+              ><span v-else-if="restored">已恢复草稿</span><span v-else-if="checking">核对回执中…</span
+              ><span v-else-if="busy">正在回复，可先输入下一句</span
+              ><span v-else class="desktop">Enter 发送，Shift + Enter 换行</span></span
             >
             <button
               class="send"
               aria-label="发送"
-              :disabled="!input.trim() || busy || loading"
+              :disabled="!input.trim() || busy || loading || checking || !!error"
               @click="send()"
             >
               <Icon :name="busy ? 'loading' : 'send'" :class="{ spin: busy }" :size="21" />
@@ -450,7 +555,27 @@ function keydown(e) {
   flex: none;
 }
 .compose {
+  position: relative;
   padding-top: 10px;
+}
+.latest {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--brand);
+  padding: 7px 14px;
+  box-shadow: 0 3px 14px #123f4017;
+  font-size: 13px;
+}
+.notice .link {
+  flex-shrink: 0;
 }
 .composer {
   border: 1px solid #cadbd7;
@@ -578,8 +703,30 @@ function keydown(e) {
     font-size: 16px;
     min-height: 31px;
   }
-  .composer .small {
+  .composer .input-hint {
     display: none;
+  }
+  .composer textarea {
+    max-height: min(135px, 23dvh);
+  }
+  .composer .input-hint.count {
+    display: block;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .composer > .between {
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+  .quick button {
+    min-height: 36px;
+  }
+  .send {
+    height: 40px;
+    width: 40px;
+  }
+  .composer > .between {
+    flex: none;
   }
   .disclaimer {
     font-size: 10px;

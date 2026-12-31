@@ -1,11 +1,13 @@
 """独立的读写、指标只读连接。SQLite 在事务开头取得写锁，MySQL 使用行锁。"""
 
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import TimeoutError as DBTimeout
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -67,12 +69,24 @@ def get_db() -> Iterator[Session]:
         yield db
 
 
+# SQLite 每次只能有一个写者。先排队再领取连接，减少大量 BEGIN IMMEDIATE 同时退避。
+# 这里只协调本进程；跨进程互斥与原子提交仍由数据库保证，MySQL 继续使用行锁。
+_sqlite_writer = threading.Lock()
+
+
 @contextmanager
 def transaction() -> Iterator[Session]:
-    with SessionLocal.begin() as db:
-        if db.get_bind().dialect.name == "sqlite":
-            db.execute(text("BEGIN IMMEDIATE"))
-        yield db
+    sqlite = engine.dialect.name == "sqlite"
+    if sqlite and not _sqlite_writer.acquire(timeout=15):
+        raise DBTimeout("SQLite writer queue timed out")
+    try:
+        with SessionLocal.begin() as db:
+            if sqlite:
+                db.execute(text("BEGIN IMMEDIATE"))
+            yield db
+    finally:
+        if sqlite:
+            _sqlite_writer.release()
 
 
 @contextmanager

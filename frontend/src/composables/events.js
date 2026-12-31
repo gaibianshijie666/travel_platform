@@ -1,5 +1,5 @@
 // 保留不完整 UTF-8 字符和跨包分隔符，一次网络读取可以包含多帧。
-export async function readEvents(stream, callback) {
+export async function readEvents(stream, callback, onChunk) {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let text = '',
@@ -7,6 +7,7 @@ export async function readEvents(stream, callback) {
   try {
     while (true) {
       const { done, value } = await reader.read()
+      if (!done) onChunk?.()
       text += decoder.decode(value, { stream: !done })
       const frames = text.split(/\r?\n\r?\n/)
       text = frames.pop()

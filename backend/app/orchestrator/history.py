@@ -7,7 +7,8 @@ from datetime import timedelta
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core import llm
@@ -19,6 +20,19 @@ from app.models import AuditLog, ChatSession, ChatTurn, PendingAction, User
 from app.orchestrator.graph import graph
 
 log = logging.getLogger(__name__)
+TURN_TIMEOUT = timedelta(minutes=3)
+INTERRUPTED = "上次回复中断。请先检查下方确认卡或订单状态。"
+
+
+def recover_stale() -> int:
+    """只终止已超过处理期限的请求，不认领其他实例的新任务，也不重做业务。"""
+    with transaction() as db:
+        result = db.execute(
+            update(ChatTurn)
+            .where(ChatTurn.status == "running", ChatTurn.created_at <= now() - TURN_TIMEOUT)
+            .values(status="interrupted", answer=INTERRUPTED)
+        )
+        return result.rowcount
 
 
 def chat_session(db: Session, user: User, sid: int) -> ChatSession:
@@ -29,9 +43,9 @@ def chat_session(db: Session, user: User, sid: int) -> ChatSession:
 
 
 def _timeout(turn: ChatTurn) -> None:
-    if turn.status == "running" and turn.created_at < now() - timedelta(minutes=3):
+    if turn.status == "running" and turn.created_at <= now() - TURN_TIMEOUT:
         turn.status = "interrupted"
-        turn.answer = "上次回复中断。请先检查下方确认卡或订单状态。"
+        turn.answer = INTERRUPTED
 
 
 def serialize(db: Session, turn: ChatTurn, action: PendingAction | None = None) -> dict:
@@ -61,9 +75,13 @@ def one(db: Session, turn: ChatTurn) -> dict:
     return serialize(db, turn, card)
 
 
-def start(uid: int, sid: int | None, request_id: str, message: str) -> tuple[dict, bool]:
+def start(
+    uid: int, sid: int | None, request_id: str, message: str, *, auth_version: int | None = None
+) -> tuple[dict, bool]:
     with transaction() as db:
         user = current(db, uid, lock=True)
+        if auth_version is not None and user.auth_version != auth_version:
+            raise HTTPException(401, "账号权限已变化，请重新登录。")
         prior = db.scalar(select(ChatTurn).where(ChatTurn.user_id == uid, ChatTurn.request_id == request_id))
         if prior:
             chat_session(db, user, prior.session_id)
@@ -93,10 +111,42 @@ def start(uid: int, sid: int | None, request_id: str, message: str) -> tuple[dic
             "tid": turn.id,
             "message": message,
             "context": session.context,
+            "created_at": turn.created_at,
         }, False
 
 
+def _locked_turn(db: Session, state: dict) -> tuple[ChatSession, ChatTurn]:
+    user = current(db, state["uid"], lock=True)
+    session = chat_session(db, user, state["sid"])
+    turn = db.get(ChatTurn, state["tid"], with_for_update=True)
+    if not turn or turn.session_id != session.id or turn.user_id != user.id:
+        raise HTTPException(404, "请求不存在。")
+    return session, turn
+
+
+def _recover_result(state: dict) -> dict:
+    """提交结果未知时在新事务里读取终态。只标记未完成的轮次，保留已生成的确认卡。"""
+    with transaction() as db:
+        _, turn = _locked_turn(db, state)
+        if turn.status == "running":
+            turn.status = "interrupted"
+            turn.answer = INTERRUPTED
+        return one(db, turn)
+
+
 def process(state: dict, sink: Callable[[str], None] | None = None) -> dict:
+    if state.get("created_at") and state["created_at"] <= now() - TURN_TIMEOUT:
+        return _recover_result(state)
+    try:
+        return _run(state, sink)
+    except (HTTPException, PermissionDenied):
+        raise
+    except Exception as exc:
+        log.warning("Chat receipt unavailable for %s (%s)", state["tid"], type(exc).__name__)
+        return _recover_result(state)
+
+
+def _run(state: dict, sink: Callable[[str], None] | None) -> dict:
     started = time.perf_counter()
     status = "completed"
     try:
@@ -110,8 +160,8 @@ def process(state: dict, sink: Callable[[str], None] | None = None) -> dict:
             result["payload"]["note"] = result["note"] + result["payload"].get("note", "")
     except (BusinessError, PermissionDenied) as exc:
         result = {"answer": str(exc), "intent": "clarify", "payload": {}, "context": state["context"]}
-    except Exception:
-        log.exception("Chat processing failed for turn %s", state["tid"])
+    except Exception as exc:
+        log.error("Chat processing failed for turn %s (%s)", state["tid"], type(exc).__name__)
         status = "failed"
         result = {
             "answer": "本轮处理未完成，请核对订单或确认卡状态。",
@@ -120,13 +170,13 @@ def process(state: dict, sink: Callable[[str], None] | None = None) -> dict:
             "context": state["context"],
         }
     with transaction() as db:
-        user = current(db, state["uid"], lock=True)
-        session = chat_session(db, user, state["sid"])
-        turn = db.get(ChatTurn, state["tid"])
+        session, turn = _locked_turn(db, state)
+        _timeout(turn)
         if turn.status != "running":
             return one(db, turn)
         session.updated_at = now()
-        session.context = result["context"]
+        if status == "completed":
+            session.context = result["context"]
         turn.answer, turn.intent, turn.status = result["answer"], result["intent"], status
         turn.payload = jsonable_encoder({k: v for k, v in result["payload"].items() if k != "action"})
         turn.elapsed_ms = round((time.perf_counter() - started) * 1000)
@@ -143,7 +193,13 @@ def process(state: dict, sink: Callable[[str], None] | None = None) -> dict:
 
 
 def first_byte(tid: int, latency: int) -> None:
-    with transaction() as db:
-        turn = db.get(ChatTurn, tid)
-        if turn and turn.first_token_ms is None:
-            turn.first_token_ms = latency
+    try:
+        with transaction() as db:
+            db.execute(
+                update(ChatTurn)
+                .where(ChatTurn.id == tid, ChatTurn.first_token_ms.is_(None))
+                .values(first_token_ms=latency)
+            )
+    except SQLAlchemyError as exc:
+        # 耗时属于可选统计，不能将已提交的成功回执误报成失败。
+        log.warning("Could not record latency for %s (%s)", tid, type(exc).__name__)

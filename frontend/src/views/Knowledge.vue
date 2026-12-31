@@ -128,7 +128,8 @@ onMounted(() => load())
       <span class="chip good"><Icon name="success" :size="15" />索引可用</span>
       <strong>{{ data.index.chunk_count }} 个片段</strong>
       <span
-        >{{ data.index.store === 'chroma' ? 'ChromaDB' : '数据库向量' }} · {{ data.index.embedding }}</span
+        >{{ data.index.store === 'chroma' ? 'ChromaDB' : '数据库向量' }} ·
+        {{ data.index.embedding || '向量信息暂不可用' }}</span
       >
       <span class="muted"
         >索引 {{ data.index.generation.slice(0, 8) }}　更新于 {{ stamp(data.index.updated_at) }}</span
