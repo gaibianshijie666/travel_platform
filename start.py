@@ -73,7 +73,7 @@ def is_ready(url: str) -> bool:
 
 
 def open_when_ready(url: str) -> None:
-    for _ in range(120):
+    for _ in range(360):  # 首次启动可能需要本地生成整套城市手册的语义向量。
         if is_ready(url):
             webbrowser.open(url)
             return

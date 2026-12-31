@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import admin, askdata, auth, business, chat, documents, rag, stats
+from app.api import admin, askdata, auth, business, chat, documents, rag, stats, trips
 from app.bootstrap import initialize
 from app.config import ROOT, settings
 from app.core.common import BusinessError
@@ -48,7 +48,7 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"status": "ok", "app": "xingyu-travel"}
 
-    for module in (auth, chat, documents, rag, askdata, business, stats, admin):
+    for module in (auth, chat, documents, rag, askdata, business, stats, admin, trips):
         app.include_router(module.router, prefix="/api")
     dist = ROOT.parent / "frontend" / "dist"
     if (dist / "index.html").is_file():

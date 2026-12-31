@@ -4,6 +4,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.engines.trips import dialogue
 from app.orchestrator import language, nodes
 
 
@@ -30,6 +31,7 @@ def build_graph():
     builder.add_node("classify", classify)
     builder.add_edge(START, "classify")
     branches = {
+        "trip": dialogue,
         "order": nodes.order,
         "hotel": nodes.hotel,
         "data": nodes.data,

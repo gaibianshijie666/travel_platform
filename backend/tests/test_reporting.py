@@ -74,6 +74,28 @@ def test_all_metric_totals_vs_handwritten_sql(api) -> None:
             if key == "processed_at":
                 stmt += " AND status='refunded'"
             expected[name] = db.scalar(text(stmt), bounds) or 0
+        expected["avg_order"] = round(
+            db.scalar(text("SELECT AVG(amount) FROM travel_order WHERE paid_at>=:lo AND paid_at<:hi"), bounds),
+            2,
+        )
+        expected["refund_rate"] = round(
+            db.scalar(
+                text(
+                    "SELECT 100.0*COUNT(DISTINCT r.order_id)/COUNT(DISTINCT o.id) FROM travel_order o LEFT JOIN order_refund r ON r.order_id=o.id AND r.status='refunded' WHERE o.paid_at>=:lo AND o.paid_at<:hi"
+                ),
+                bounds,
+            ),
+            2,
+        )
+        expected["repurchase"] = round(
+            db.scalar(
+                text(
+                    "SELECT AVG(n>1)*100 FROM (SELECT COUNT(*) n FROM travel_order WHERE paid_at>=:lo AND paid_at<:hi GROUP BY app_user_id)"
+                ),
+                bounds,
+            ),
+            2,
+        )
     board = api.get("stats/overview", "operator")
     assert {k: v["value"] for k, v in board["metrics"].items()} == expected
 
@@ -85,7 +107,7 @@ def test_each_metric_all_dimensions(api, metric) -> None:
         analysis = api.get("stats/overview", "operator", metric=metric, group=group)["analysis"]
         totals.append(analysis["total"])
         assert "LIMIT 200" in analysis["sql"]
-        if metric not in {"users", "hotels", "refund_orders"}:
+        if metric not in {"users", "hotels", "refund_orders", "avg_order", "repurchase", "refund_rate"}:
             assert sum(row["value"] for row in analysis["rows"]) == analysis["total"]
     assert len(set(totals)) == 1
 

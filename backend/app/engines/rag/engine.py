@@ -13,7 +13,7 @@ from app.config import settings
 from app.core.common import BusinessError, now
 from app.core.db import transaction
 from app.core.permissions import check_permission, current
-from app.engines.rag import ingest, store
+from app.engines.rag import guides, ingest, store
 from app.models import AuditLog, Chunk, Document, Keyword, KnowledgeIndex
 
 log = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ def _discard(generation: str) -> None:
         log.warning("Unused vector generation retained for cleanup: %s", generation)
 
 
-def publish(uid: int | None = None, upload: dict | None = None) -> dict:
+def publish(uid: int | None = None, upload: dict | None = None, *, add_guides: bool = False) -> dict:
     started = time.monotonic()
     generation = uuid4().hex
     created = False
@@ -108,6 +108,8 @@ def publish(uid: int | None = None, upload: dict | None = None) -> dict:
                 db.add(index)
                 db.flush()
             previous = index.generation
+            if add_guides:
+                guides.install(db)
             doc = ingest.make_document(db, **upload) if upload else None
             collection = None
             if settings.vector_store == "chroma":

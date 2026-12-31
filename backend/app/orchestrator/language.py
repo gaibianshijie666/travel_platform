@@ -10,6 +10,7 @@ from app.config import settings
 from app.core import llm
 from app.core.common import BusinessError, redact, today
 from app.core.db import SessionLocal
+from app.engines import trips
 from app.engines.nl2sql.generator import PATTERN
 from app.engines.web import SENSITIVE
 from app.models import Hotel
@@ -54,7 +55,7 @@ INTENT_SCHEMA = {
     "properties": {
         "intent": {
             "type": "string",
-            "enum": ["knowledge", "web", "data", "order", "hotel", "chitchat", "clarify"],
+            "enum": ["knowledge", "trip", "web", "data", "order", "hotel", "chitchat", "clarify"],
         },
         "confidence": {"type": "number"},
         "city": {"type": "string"},
@@ -128,6 +129,7 @@ def _model(q: str, context: dict) -> dict:
         {
             "role": "system",
             "content": "你是旅行平台意图分类器。"
+            "定制多日游或制定游览日程选 trip，单纯询问攻略选 knowledge。"
             "城市攻略和政策咨询为 knowledge，经营指标统计为 data，具体订单咨询或退款为 order，"
             "查找或预订酒店为 hotel，寒暄为 chitchat，不能确定为 clarify。"
             "需要查询实时或近期的公开旅行信息（气象、穿衣、花期、客流、交通、门票、景区运营变动等）选 web。"
@@ -195,6 +197,12 @@ def _rules(q: str, ctx: dict) -> str:
         LIVE.search(q) or (last == "web" and (WEB_FOLLOWUP.fullmatch(q) or CITY_FOLLOWUP.fullmatch(q)))
     ):
         return "web"
+    if (
+        not re.search("订单|退款|退订|我的行程|酒店|住宿|预订|订房", q)
+        and not PATTERN.search(q)
+        and (trips.TRIP.search(q) or trips.follows(q, ctx))
+    ):
+        return "trip"
     if ctx.get("hotel_filters") and HOTEL_RESUME.search(q) and not re.search("订单|取消订单|退款", q):
         return "hotel"
     if (
@@ -257,13 +265,15 @@ def classify(q: str, ctx: dict) -> tuple[str, dict, str]:
         return "clarify", {"private": True}, ""
     if fallback in {"hotel", "knowledge"} and CITY_FOLLOWUP.fullmatch(q) and ctx.get("last") == fallback:
         return fallback, {}, ""
-    if not settings.llm_api_key or fallback in {"order", "chitchat", "data", "web"}:
+    if not settings.llm_api_key or fallback in {"order", "chitchat", "data", "web", "trip"}:
         return fallback, {}, ""
     # 高确定性的订单校验和统计口径由专用服务处理，禁止把订单号交给模型猜测。
     try:
         parsed = _model(q, ctx)
     except (ValueError, KeyError, TypeError, llm.LLMError):
         return fallback, {}, "模型暂不可用，本轮按规则处理。"
+    if parsed["intent"] == "trip" and not public_query(q):
+        return fallback, {}, ""
     if parsed["intent"] == "web":
         if public_query(q):
             return "web", {"city": parsed.get("city", "")}, ""

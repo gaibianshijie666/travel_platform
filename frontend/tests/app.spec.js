@@ -171,3 +171,62 @@ test('游客小屏可操作，窄屏切换账号不报错', async ({ page }) => 
   await expect(page.getByText('林夏', { exact: true })).toBeVisible()
   await logout(page)
 })
+
+test('按偏好规划，切换日期与地点，重排和小屏地图', async ({ page }) => {
+  if (!process.env.TRAVEL_LIVE_MAP)
+    await page.route('https://tile.openstreetmap.org/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      }),
+    )
+  await login(page, '游客')
+  await click(page.locator('nav'), '行程规划')
+  await expect(page.locator('.waypoint').first()).toBeVisible()
+  await page.getByRole('combobox', { name: /目的地/ }).selectOption({ label: '成都' })
+  await page.getByRole('combobox', { name: /天数/ }).selectOption({ label: '3 天' })
+  await page.getByRole('button', { name: '亲子', exact: true }).click()
+  await click(page, '生成行程')
+  await expect(page.locator('.route-book h2')).toContainText('成都 · 3 日行程')
+  await page.getByRole('button', { name: /第 2 天/ }).click()
+  await page.locator('.station').nth(1).click()
+  await expect(page.locator('.waypoint.chosen')).toHaveText('2')
+  if (process.env.TRAVEL_LIVE_MAP) {
+    await page.waitForTimeout(2400)
+    console.log('tiles', await page.locator('.leaflet-tile-loaded').count())
+    await page.screenshot({ path: '../.local/trip-desktop.png' })
+  }
+  const first = await page.locator('.station b').first().innerText()
+  await click(page, '换一站')
+  await expect(page.getByText('排除 ' + first + ' ×')).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(page.locator('.sheet')).toBeVisible()
+  expect(await page.locator('.main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  if (process.env.TRAVEL_LIVE_MAP) {
+    await page.locator('.sheet').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: '../.local/trip-mobile.png' })
+  }
+  await page.reload()
+  await expect(page.locator('.route-book h2')).toContainText('成都 · 3 日行程')
+  await page.locator('.map-side a').last().click()
+  await expect(page).toHaveURL(/hotels.*day=/)
+})
+
+test('行程对话与多指标同比', async ({ page }) => {
+  await login(page, '游客')
+  const trip = await ask(page, '大理三日游，2人预算1500元')
+  await expect(trip.locator('.route-book h2')).toContainText('大理 · 3 日行程')
+  const adjusted = await ask(page, '改成两天，轻松一点')
+  await expect(adjusted.locator('.route-book')).toContainText('舒缓')
+  await logout(page)
+  await login(page, '运营人员')
+  const response = await ask(page, '上月各城市的退款率和复购率同比')
+  await expect(response.locator('.analysis')).toHaveCount(2)
+  await expect(response.locator('.analysis').last()).toContainText('复购率')
+  await expect(response.locator('.analysis').first()).toContainText('同比')
+})

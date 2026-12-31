@@ -1,7 +1,9 @@
 <script setup>
+import { defineAsyncComponent } from 'vue'
 import ActionConfirm from './ActionConfirm.vue'
 import ChartPanel from './ChartPanel.vue'
 import { can, yuan, prepareAction } from '../api/client.js'
+const TripResult = defineAsyncComponent(() => import('./TripResult.vue'))
 defineProps({ turn: { type: Object, required: true }, busy: Boolean })
 defineEmits(['ask'])
 </script>
@@ -50,8 +52,14 @@ defineEmits(['ask'])
             /></router-link>
           </div>
         </div>
+        <TripResult v-if="turn.itinerary" :plan="turn.itinerary" compact />
         <ActionConfirm v-if="turn.action" :card="turn.action" inline />
-        <ChartPanel v-if="turn.analysis" :data="turn.analysis" compact />
+        <ChartPanel v-if="turn.analysis" :data="turn.analysis" compact /><ChartPanel
+          v-for="extra in turn.analysis?.additional"
+          :key="extra.plan.metric"
+          :data="extra"
+          compact
+        />
         <div v-if="turn.citations?.length" class="references">
           <template v-for="cite in turn.citations" :key="cite.index">
             <a

@@ -19,7 +19,7 @@ CLARIFY = (
     "你要看退款申请数、申请退款金额、退款订单数，还是退款到账金额？前两项按申请时间，后两项按到账时间统计。"
 )
 PATTERN = re.compile(
-    r"营收|销售额|收入|营业额|订单量|订单数|多少.*订单|用户数|人数|酒店数|统计|趋势|分组|排名|排行|退款最多|"
+    r"退款率|退单率|复购率|回购率|客单价|平均订单|订单均价|同比|环比|增长率|营收|销售额|收入|营业额|订单量|订单数|多少.*订单|用户数|人数|酒店数|统计|趋势|分组|排名|排行|退款最多|"
     r"退款最少|退款金额|退款额|退款申请数|退款笔数|多少.*退款|到账金额|申请金额|退款订单|下单量|按酒店|各城市|各酒店"
 )
 
@@ -36,6 +36,9 @@ def _time(q: str, previous: dict) -> tuple[date, date]:
     if exact:
         dates = [date(*(int(n) for n in match)) for match in exact]
         return dates[0], dates[-1]
+    if m := re.search(r"(?:最近|近|过去)([一二三四六]|[1-9]|1[0-2])个?月", q):
+        n = {"一": 1, "二": 2, "三": 3, "四": 4, "六": 6}.get(m[1]) or int(m[1])
+        return _month(day, 1 - n)[0], day
     if m := re.search(r"(?:(20\d{2})年)?(\d{1,2})月份?", q):
         return _month(date(int(m[1] or day.year), int(m[2]), 1), 0)
     if m := re.search(r"(20\d{2})年", q):
@@ -44,10 +47,10 @@ def _time(q: str, previous: dict) -> tuple[date, date]:
         return _month(date.fromisoformat(previous.get("start", day.isoformat())), -1)
     if "上上月" in q or "上上个月" in q:
         return _month(day, -2)
-    if re.search("上个?月", q):
-        return _month(day, -1)
     if re.search("本月|这个月|当月", q):
         return day.replace(day=1), day
+    if re.search("上个?月", q):
+        return _month(day, -1)
     if "今天" in q or "今日" in q:
         return day, day
     if "昨天" in q or "昨日" in q:
@@ -71,6 +74,12 @@ def _time(q: str, previous: dict) -> tuple[date, date]:
 
 def _metric(q: str, previous: dict) -> str:
     prior = previous.get("metric", "")
+    if re.search("退款率|退单率", q):
+        return "refund_rate"
+    if re.search("复购率|回购率", q):
+        return "repurchase"
+    if re.search("平均订单|订单均价|客单价|平均每单", q):
+        return "avg_order"
     if re.search("退|到账|申请", q) or prior in (
         "refund_orders",
         "refunded",
@@ -108,9 +117,11 @@ def _group(q: str, previous: dict) -> str:
         return "month"
     if re.search("按日|按天|每天|每日|逐日|趋势|走势", q):
         return "day"
-    if re.search("按城市|各城市|各个城市|哪个城市|城市分|城市排|的城市|城市对比", q):
+    if re.search("按城市|哪些城市|各城市|各个城市|哪个城市|城市分|城市排|的城市|城市对比", q):
         return "city"
-    if re.search("按酒店|各酒店|各个酒店|哪个酒店|哪家酒店|酒店分|酒店排|的酒店|酒店对比|酒店中|最多酒店", q):
+    if re.search(
+        "按酒店|哪些酒店|各酒店|各个酒店|哪个酒店|哪家酒店|酒店分|酒店排|的酒店|酒店对比|酒店中|最多酒店", q
+    ):
         return "hotel"
     return previous.get("group", "none")
 
@@ -144,13 +155,24 @@ def answer_data(user: User, question: str, previous: dict | None = None) -> dict
     check_permission(user, "reports:read")
     previous = dict(previous or {})
     q = re.sub(r"\s+", "", question)
-    metric = _metric(q, previous)
+    # 对各项指标独立解析，时间与权限范围只解析一次。
+    parts = re.split(r"以及|和|与|、|及|同时看|[,，]", q)
+    metrics = list(dict.fromkeys(m for part in parts if (m := _metric(part, {})) in METRICS))
+    metric = metrics[0] if len(metrics) > 1 else _metric(q, previous)
+    comparison = (
+        "同比" if "同比" in q or "去年同期" in q else "环比" if re.search("环比|比上个?月|较上个?月", q) else ""
+    )
+    if not comparison and not metrics and "不比较" not in q:
+        comparison = previous.get("comparison", "")
     if not metric and settings.llm_api_key:
         resolved = _model_plan(q, previous)
         if resolved:
             return execute(user, Plan.model_validate(resolved))
     try:
-        start, end = _time(q, previous)
+        start, end = _time(
+            q.replace("去年同期", "").replace("比上个月", "").replace("比上月", "").replace("较上月", ""),
+            previous,
+        )
     except (ValueError, OverflowError) as exc:
         raise BusinessError("没有识别出有效的日期，请用年、月、日说明统计范围。") from exc
     with SessionLocal() as db:
@@ -192,6 +214,7 @@ def answer_data(user: User, question: str, previous: dict | None = None) -> dict
         city, hotel_id = mentioned[0].city, mentioned[0].id
     plan = {
         "metric": metric,
+        "comparison": comparison,
         "group": _group(q, previous),
         "city": city,
         "hotel_id": hotel_id,
@@ -209,4 +232,5 @@ def answer_data(user: User, question: str, previous: dict | None = None) -> dict
         typed = Plan.model_validate(plan)
     except ValidationError as exc:
         raise BusinessError("请核对时间范围。按日最多可查 200 天，较长时段请改用按月分组。") from exc
-    return execute(user, typed)
+    extras = metrics[1:] if metrics else previous.get("extras", [])
+    return execute(user, typed, [m for m in extras if m in METRICS and m != typed.metric])

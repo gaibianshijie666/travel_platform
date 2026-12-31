@@ -329,7 +329,10 @@ def data(state: dict) -> dict:
         user = current(db, state["uid"])
     previous = ctx.get("plan") if ctx.get("last") == "data" else None
     result = answer_data(user, state["message"], previous)
-    ctx.update(last="data", plan=result["plan"])
+    ctx.update(
+        last="data",
+        plan={**result["plan"], "extras": [e["plan"]["metric"] for e in result.get("additional", [])]},
+    )
     if result.get("clarify"):
         return reply(
             result["summary"], ctx, suggestions=["退款申请数", "申请退款金额", "退款订单数", "退款到账金额"]

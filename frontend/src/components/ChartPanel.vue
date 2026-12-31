@@ -71,7 +71,7 @@ async function draw() {
       },
       yAxis: {
         type: 'value',
-        minInterval: metric.unit === '元' ? 0.01 : 1,
+        minInterval: ['元', '%'].includes(metric.unit) ? 0.01 : 1,
         axisLabel: { color: '#5f7277', fontSize: 11 },
         splitLine: { lineStyle: { color: '#e5edeb', type: 'dashed' } },
       },
@@ -123,10 +123,17 @@ onBeforeUnmount(() => {
     <div class="between wrap">
       <h3>{{ data.metric.name }} · {{ data.group_label }}</h3>
       <strong class="price"
-        >{{ format(data.total) }}{{ data.metric.unit === '元' ? '' : data.metric.unit }}</strong
+        >{{ data.no_sample ? '无样本' : format(data.total)
+        }}{{ data.no_sample || data.metric.unit === '元' ? '' : data.metric.unit }}</strong
       >
     </div>
     <div class="muted small">{{ data.plan.start }} 至 {{ data.plan.end }}　{{ data.scope }}</div>
+    <p class="definition" v-if="data.comparison">
+      {{ data.plan.comparison }} · {{ data.comparison.start }} 至 {{ data.comparison.end }} 合计
+      {{ data.comparison.total == null ? '无样本' : data.comparison.total + data.metric.unit }}，{{
+        data.comparison.change
+      }}
+    </p>
     <div ref="container" v-show="chartVisible" class="chart" role="img" :aria-label="data.summary"></div>
     <p v-if="!data.rows.length" class="empty">这个范围内暂无记录。</p>
     <p class="definition">
@@ -144,6 +151,10 @@ onBeforeUnmount(() => {
             <tr>
               <th>{{ data.group_label }}</th>
               <th>{{ data.metric.name }}（{{ data.metric.unit }}）</th>
+              <template v-if="data.comparison && ['city', 'hotel'].includes(data.plan.group)"
+                ><th>基期</th>
+                <th>变化</th></template
+              >
               <th>明细</th>
             </tr>
           </thead>
@@ -151,6 +162,10 @@ onBeforeUnmount(() => {
             <tr v-for="r in data.rows" :key="r.hotel_id || r.label">
               <td>{{ r.label }}</td>
               <td>{{ format(r.value) }}</td>
+              <template v-if="data.comparison && ['city', 'hotel'].includes(data.plan.group)"
+                ><td>{{ r.baseline == null ? '—' : format(r.baseline) }}</td>
+                <td>{{ r.change }}</td></template
+              >
               <td>
                 <router-link class="link" v-if="r.value" :to="details(r)">查订单</router-link
                 ><span v-else>—</span>
@@ -163,6 +178,7 @@ onBeforeUnmount(() => {
         时间字段 {{ data.metric.date_field }}，北京时间，含首尾两天。趋势图缺少记录的日期按零显示。
       </p>
       <pre>{{ data.sql }}</pre>
+      <pre v-if="data.comparison">基期查询 · {{ data.comparison.sql }}</pre>
     </details>
   </section>
 </template>

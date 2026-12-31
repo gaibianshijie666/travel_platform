@@ -10,6 +10,7 @@ const query = reactive({
   hotel_id: null,
   metric: 'orders',
   group: 'day',
+  comparison: '',
 })
 const result = ref(null),
   error = ref(''),
@@ -20,7 +21,7 @@ const draft = computed(() => {
   if (!a) return ''
   const range = a.plan.start + ' 至 ' + a.plan.end
   const area = a.plan.city ? a.scope : '全部城市'
-  return range + ' ' + area + '的' + a.metric.name + '，' + a.group_label + '统计'
+  return range + ' ' + area + '的' + a.metric.name + '，' + a.group_label + '统计' + a.plan.comparison
 })
 const cities = computed(() => [...new Set(state.destinations.map((d) => d.city))])
 const hotels = computed(() => state.destinations.filter((h) => !query.city || query.city === h.city))
@@ -112,6 +113,13 @@ function adjust(update) {
             :key="h.id"
           /> </el-select
       ></label>
+      <label class="field"
+        ><span>时段对照</span
+        ><el-select v-model="query.comparison" aria-label="时段对照"
+          ><el-option label="不比较" value="" /><el-option label="同比" value="同比" /><el-option
+            label="环比"
+            value="环比" /></el-select
+      ></label>
       <el-button type="primary" native-type="submit" :loading="busy">查询</el-button>
     </form>
     <p v-if="error" class="notice bad" role="alert">{{ error }}</p>
@@ -127,7 +135,7 @@ function adjust(update) {
           <span class="between"
             >{{ m.name }}<el-tooltip :content="m.definition"><Icon name="info" :size="14" /></el-tooltip
           ></span>
-          <strong>{{ number(m.value, m.unit) }}</strong><small>{{ m.unit }}</small>
+          <strong>{{ m.no_sample ? '—' : number(m.value, m.unit) }}</strong><small>{{ m.unit }}</small>
         </button>
       </div>
       <section class="surface stack">

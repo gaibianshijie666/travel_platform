@@ -51,3 +51,10 @@ sequenceDiagram
     end
     B-->>UI: 处理回执
 ```
+
+
+## 行程与统计扩展
+
+- 登录后 GET `/api/trips/options` 获取可选城市、地点名与兴趣，POST `/api/trips/plan` 接受 city、start、days、people、pace、interests、budget、avoid、notes、use_ai。仅 city 必填，日期为北京时间自然日。预算为全员总额，留空不限。返回 preferences、days、活动餐饮交通分项、总额、规划方式与使用说明。无可行预算时返回 400，参数无效返回 422。
+- SSE 的 data 事件可带 itinerary，与独立规划接口同形。对话请求采用已有的 request_id 进行幂等回读。
+- GET `/api/stats/overview` 接受 comparison（空、同比、环比），新增 avg_order、refund_rate、repurchase。经营问数响应中的 additional 保存其余指标的完整分析。对照结果包含基期时间、总量、变化与 SQL；按城市或酒店汇总时，行内可核对 baseline 和 change。
