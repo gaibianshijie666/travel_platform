@@ -31,15 +31,17 @@ def _keyword_rank(db: Session, generation: str, docs: list[int], query: str) -> 
     return list(db.scalars(stmt))
 
 
-def _vector_rank(db: Session, index: KnowledgeIndex, docs: list[int], query: str) -> list[int]:
-    if index.embedding != store.model_name():
-        raise BusinessError("向量模型已变更，请管理员重建索引。")
-    vec = store.vectors([query])[0]
+def _vector_rank(db: Session, index: KnowledgeIndex, docs: list[int], query: str) -> dict[int, float]:
+    vec = store.vectors([query], index.embedding)[0]
     if index.store == "chroma":
         data = store.collection(index.generation).query(
             query_embeddings=[vec], n_results=12, where={"doc_id": {"$in": docs}}, include=["distances"]
         )
-        return [int(key) for key, dist in zip(data["ids"][0], data["distances"][0], strict=True) if dist < 0.92]
+        return {
+            int(key): 1.0 - dist
+            for key, dist in zip(data["ids"][0], data["distances"][0], strict=True)
+            if dist < 0.92
+        }
     rows = db.execute(
         select(Chunk.id, Chunk.vector).where(Chunk.generation == index.generation, Chunk.document_id.in_(docs))
     )
@@ -51,7 +53,9 @@ def _vector_rank(db: Session, index: KnowledgeIndex, docs: list[int], query: str
         return sum(x * y for x, y in zip(vec, v, strict=True)) / max(norm * math.hypot(*v), 1e-10)
 
     scores = [(similarity(v), key) for key, v in rows]
-    return [key for score, key in sorted(scores, key=lambda pair: (-pair[0], pair[1]))[:12] if score > 0.08]
+    return {
+        key: score for score, key in sorted(scores, key=lambda pair: (-pair[0], pair[1]))[:12] if score > 0.08
+    }
 
 
 def retrieve(
@@ -109,12 +113,14 @@ def retrieve(
     if not docs:
         return [], ""
     rankings = []
+    similarities = {}
     note = ""
     if mode != "vector":
         rankings.append(_keyword_rank(db, index.generation, list(docs), query))
     if mode != "keyword":
         try:
-            rankings.append(_vector_rank(db, index, list(docs), query))
+            similarities = _vector_rank(db, index, list(docs), query)
+            rankings.append(list(similarities))
         except Exception as exc:
             if mode == "vector":
                 raise BusinessError("向量服务不可用，请检查模型配置和索引。") from exc
@@ -150,6 +156,11 @@ def retrieve(
                 "line": chunk.line,
                 "snippet": chunk.content,
                 "score": round(scores[key], 6),
+                "semantic_similarity": (
+                    round(similarities[key], 5)
+                    if index.embedding == store.BGE_MODEL and key in similarities
+                    else None
+                ),
             }
         )
         if len(items) >= top_k:

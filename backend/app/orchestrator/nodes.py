@@ -34,13 +34,14 @@ def _kind(q: str) -> str:
 
 
 def _hotel_filters(q: str, ctx: dict, hint: dict) -> dict:
-    prior = ctx.get("hotel_filters", {}) if ctx.get("last") == "hotel" else {}
+    resume = ctx.get("last") == "hotel" or lang.HOTEL_RESUME.search(q)
+    prior = ctx.get("hotel_filters", {}) if resume and not re.search("重新找|清空条件|重新筛选", q) else {}
     default_city = prior.get("city", ctx.get("city", ""))
     city, hotel_id = lang.catalog(q, default_city)
     if not city and isinstance(hint.get("city"), str) and hint["city"] in q:
         city = hint["city"]
     day = lang.checkin(q)
-    if not day and hint.get("day"):
+    if not day and hint.get("day") and re.search("周|月|日|号|天|晚|星期|节|假期", q):
         with contextlib.suppress(TypeError, ValueError):
             day = date.fromisoformat(hint["day"])
     if not day:
@@ -66,7 +67,7 @@ def _hotel_filters(q: str, ctx: dict, hint: dict) -> dict:
     if free and not _kind(q):
         room_kind = ""
     keyword = next((k for k in ("亲子", "湖景", "海景", "江景", "庭院", "早餐", "地铁") if k in q), "")
-    if not keyword and "不限" not in q:
+    if not keyword and not re.search("不限设施|不限特色|不要早餐|不限景观|取消特色", q):
         keyword = prior.get("keyword", "")
     return {
         "city": city,
@@ -228,13 +229,46 @@ def order(state: dict) -> dict:
     return reply(text, ctx, **payload)
 
 
+_NO_PLACE = re.compile(
+    r"(?:那|那里|当地|请问|查一下|查查|帮我查)?(?:今天|明天|后天|周末|现在)?(?:的)?"
+    r"(?:天气|气温|空气质量|冷不冷|下雨|景区公告|开放时间|风大不大|会下雨|穿什么)(?:如何|预报|怎么样|吗)?[？?。]?"
+)
+
+
+def _web_query(q: str, ctx: dict, city: str) -> str:
+    """只补全当前公开问题。更正城市或日期时先移除已被替换的条件。"""
+    previous = ctx.get("web_question", "") if ctx.get("last") == "web" else ""
+    place_only = city and re.fullmatch(
+        r"(?:那|那么|换成|改成|换到)?" + re.escape(city) + r"(?:呢|怎么样)?[？?。]?", q
+    )
+    if previous and (place_only or lang.CITY_FOLLOWUP.fullmatch(q) or lang.WEB_FOLLOWUP.fullmatch(q)):
+        query = previous
+        if city:
+            old = ctx.get("city")
+            query = query.replace(old, city) if old and old in query else city + query
+        if day := lang.WEB_DATE.search(q):
+            query = lang.WEB_DATE.sub(day[0], query) if lang.WEB_DATE.search(query) else day[0] + query
+        return query
+    if _NO_PLACE.fullmatch(q) and ctx.get("last") in {"hotel", "knowledge", "web"} and ctx.get("city"):
+        return ctx["city"] + q
+    if previous and not city and re.match("那|还有|那里|当地|会不会|要不要|需要|有没有|几点", q):
+        return f"{previous[:240]}。追问：{q}"
+    return q
+
+
 def web(state: dict) -> dict:
     ctx, q = dict(state["context"]), state["message"]
-    result = live.search(q, ctx)
+    place = lang.DESTINATION.search(q)
+    city = place[0] if place else state.get("hint", {}).get("city", "")
+    query = _web_query(q, ctx, city)
+    if _NO_PLACE.fullmatch(query):
+        ctx.update(last="web", web_question=query, city="")
+        return reply("想查哪个城市或景区？请告诉我具体地名。", ctx)
+    result = live.search(query)
     if result.get("citations"):
-        if lang.LIVE.search(q):
-            ctx["web_question"] = q
-        ctx["last"] = "web"
+        if not city and ctx.get("city") and ctx["city"] in query:
+            city = ctx["city"]
+        ctx.update(last="web", web_question=query, city=city)
     return reply(result.pop("answer"), ctx, **result)
 
 
@@ -242,15 +276,16 @@ def knowledge(state: dict) -> dict:
     ctx, q = dict(state["context"]), state["message"]
     prior = ctx.get("knowledge", {}) if ctx.get("last") == "knowledge" else {}
     city, hotel_id = lang.catalog(q, ctx.get("city", ""))
+    inherited = prior.get("topic", "") if lang.CITY_FOLLOWUP.fullmatch(q) else ""
     if city != prior.get("city"):
         prior = {}
     kind = _kind(q) or prior.get("room_kind", "")
     hotel_id = hotel_id or prior.get("hotel_id")
-    question = q
+    question = f"{city} {inherited}" if inherited else q
     if city and city not in q:
         question = city + " " + q
     if (
-        prior.get("topic")
+        prior.get("topic") == "退订政策"
         and re.search("那|呢|换成|再说|还有|怎么样", q)
         and not re.search("美食|路线|旅游|景点|攻略|入住时间", q)
     ):
@@ -259,6 +294,11 @@ def knowledge(state: dict) -> dict:
     arrival = lang.checkin(q) if is_policy and "入住" in q else None
     if not arrival and is_policy and prior.get("arrival"):
         arrival = date.fromisoformat(prior["arrival"])
+    topic = next((t for t in ("美食", "亲子", "景点", "路线", "攻略") if t in question), "")
+    if "吃什么" in question:
+        topic = "美食"
+    if is_policy:
+        topic = "退订政策"
     ctx.update(
         last="knowledge",
         city=city,
@@ -267,7 +307,7 @@ def knowledge(state: dict) -> dict:
             "hotel_id": hotel_id,
             "room_kind": kind,
             "arrival": arrival.isoformat() if arrival else None,
-            "topic": "退订政策" if lang.POLICY.search(question) and re.search("退|取消", question) else "",
+            "topic": topic,
         },
     )
     with SessionLocal() as db:
@@ -299,13 +339,15 @@ def data(state: dict) -> dict:
 
 def casual(state: dict) -> dict:
     ctx = dict(state["context"])
-    ctx["last"] = "chitchat"
     if state["intent"] == "clarify":
+        if state.get("hint", {}).get("private"):
+            return reply("请去掉联系方式、长号码、敏感凭据或链接，再告诉我查询内容。", ctx)
         return reply(
             "你想找酒店、查订单，还是了解目的地？加上城市、入住日期或订单号，我就能继续。",
             ctx,
             suggestions=["查我的订单", "找大理 400 元以内的酒店", "大理怎么玩"],
         )
+    ctx["last"] = "chitchat"
     if settings.llm_api_key:
         try:
             stream = llm.chat(

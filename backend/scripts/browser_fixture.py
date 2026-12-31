@@ -21,6 +21,7 @@ if __name__ == "__main__":
             DATABASE_URL_READONLY="",
             LLM_API_KEY="",
             VECTOR_STORE="sql",
+            EMBEDDING_BACKEND="features",
         )
         from app.core.db import engine, readonly_engine
         from app.main import app

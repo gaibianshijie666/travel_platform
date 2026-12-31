@@ -126,7 +126,9 @@ def answer_question(
         standard = bool(re.search(r"普通房|标准房|正常房", query))
         if special != standard:
             room_kind = "special" if special else "standard"
-    lookup = query
+    # 城市已有独立过滤条件。避免仅因地名重合，就把无关的本地景点当作问题证据。
+    lookup = query.replace(city, "").strip() if city else query
+    lookup = lookup or query
     if mode == "hybrid":
         for phrase, alias in ALIASES.items():
             lookup = lookup.replace(phrase, alias)
@@ -139,7 +141,12 @@ def answer_question(
     if policy:
         refs.sort(key=lambda r: not r["heading_path"].endswith(" / 退订条款"))
     useful = set(tokens(lookup)) - {"怎么", "什么", "可以", "请问", "一下", "有什", "哪些", "没有", "介绍"}
-    if not refs or not any(useful.intersection(tokens(r["snippet"] + r["heading_path"])) for r in refs):
+    overlap = any(useful.intersection(tokens(r["snippet"] + r["heading_path"])) for r in refs)
+    if not overlap:
+        # 无共同词时仅允许高相似度的语义命中。退订、退款仍要求条款有字面依据。
+        refs = [] if policy else [r for r in refs if (r.get("semantic_similarity") or 0) >= 0.55]
+        refs.sort(key=lambda r: -r["semantic_similarity"])
+    if not refs:
         return {
             "answer": "当前资料里没有足够依据。请补充城市、酒店或房型，我再帮你核对。",
             "citations": [],

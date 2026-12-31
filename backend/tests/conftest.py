@@ -21,6 +21,7 @@ os.environ.update(
     LLM_API_KEY="",
     DEMO_ENABLED="true",
     VECTOR_STORE="sql",
+    EMBEDDING_BACKEND="features",
     JWT_SECRET=uuid4().hex + uuid4().hex,
 )
 

@@ -41,12 +41,22 @@ MySQL 入口按环境变量 `MYSQLD`、系统路径、Windows MySQL 8.4 默认�
 
 - 对话模型固定使用官方 `https://api.deepseek.com` 的 `deepseek-flash`。流式和 JSON 结构化请求都发送 `thinking.type=disabled`。接口标识和开关见 [DeepSeek 官方模型说明](https://api-docs.deepseek.com/zh-cn/) 和 [思考模式说明](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)。
 - 语言模型用于理解口语条件、组织有引用的答案、闲聊和辅助生成指标计划。常见指标按固定定义执行，订单金额及授权由后端复核。模型不能直接确认交易或提交 SQL。
-- 知识库使用字词特征向量和同义表达完成向量检索，结合关键词倒排索引与 RRF 排序。这个向量基线不需要本机模型权重。ChromaDB 保存指定向量，不下载默认嵌入模型。
+- 知识库在本机生成向量，和关键词倒排索引共同召回，使用 RRF 融合排名。ChromaDB 保存向量，不下载默认模型。
 - 启用 API 后，模型请求可能产生费用。传入的是相应问题、必要筛选条件或少量检索片段。具体订单查询由业务服务处理。普通自动化测试会关闭 API。
+
+### 本地语义检索
+
+在项目根目录运行以下命令一次，安装 [Xenova/bge-m3](https://huggingface.co/Xenova/bge-m3) 的 ONNX INT8 权重和分词器（约 586 MB）。脚本固定版本，校验 SHA-256，支持分段续传。权重位于 .local/bge-m3，不进 Git 或交付包。使用其他电脑时需重新安装。请先按上面的启动说明准备 Python 虚拟环境。
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/scripts/install_bge.py
+```
+
+默认 EMBEDDING_BACKEND=auto。在本地演示环境中，安装后下次启动将首次构建或升级索引。可登录管理员账号在知识库查看 bge-m3-int8-4de13258。重建会占用 CPU，请等待完成。已有索引升级失败时仍可使用上一代。未装权重的新环境使用 zh-features-v1 字词基线。可在 backend/.env 指定 EMBEDDING_BACKEND=bge-m3 或 features，改变配置后重启并在知识库重建。自备权重目录用 BGE_DIR 指定，路径相对于 backend。现有索引始终使用建库时的编码器，丢失权重时混合检索会提示降级到关键词。
 
 ### 联网查询
 
-在对话中试问“大理今天天气如何？”、追问“那明天呢？”，或问“故宫博物院最新公告”。天气、景区公告、开放时间等问题自动使用 [DeepSeek 联网工具](https://api-docs.deepseek.com/zh-cn/guides/web_tools/)，沿用后端密钥，可能产生费用。联网时会发送当前问题，必要时带上目的地或上一轮公开查询，请勿输入隐私信息。
+可连续问“大理明天冷不冷？”、“那丽江呢？”、“后天呢？”，或问“故宫明天几点关门？”。规则优先处理明确问题，模型可把其他时效性问题分到联网搜索。查完天气可说“继续看刚才的酒店”，沿用上次酒店条件。“重新找”可清空筛选条件。天气、景区公告、开放时间等问题自动使用 [DeepSeek 联网工具](https://api-docs.deepseek.com/zh-cn/guides/web_tools/)，沿用后端密钥，可能产生费用。联网时会发送当前问题，必要时带上目的地或上一轮公开查询，请勿输入隐私信息。
 
 回答下方显示北京时间和可打开的来源。查询时间不代表网页更新时间，出发前请核对官方发布和有效期。未配置密钥、请求失败或缺少可核验引用时会显示提示。酒店房态、订单和运营指标仍使用本地数据。
 

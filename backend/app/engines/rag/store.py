@@ -1,4 +1,4 @@
-"""用字词特征和同义词映射得到定长向量，不加载模型。Chroma 按代保存。"""
+"""索引按代记录编码器。查询使用发布时的模型，禁止跨模型比较。"""
 
 import hashlib
 import math
@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from app.config import settings
+
+BGE_MODEL = "bge-m3-int8-4de13258"
 
 ALIASES = {
     "临时有事": "取消预订",
@@ -58,11 +60,21 @@ def feature_vector(text: str) -> list[float]:
 
 
 def model_name() -> str:
+    if settings.embedding_backend == "bge-m3":
+        return BGE_MODEL
     return "zh-features-v1"
 
 
-def vectors(texts: list[str]) -> list[list[float]]:
-    encoded = [feature_vector(t) for t in texts]
+def vectors(texts: list[str], model: str | None = None) -> list[list[float]]:
+    model = model or model_name()
+    if model == "zh-features-v1":
+        encoded = [feature_vector(t) for t in texts]
+    elif model == BGE_MODEL:
+        from app.engines.rag.bge import encode
+
+        encoded = encode(settings.bge_dir, texts)
+    else:
+        raise ValueError("Unknown embedding model")
     if len(encoded) != len(texts) or not all(v and all(math.isfinite(x) for x in v) for v in encoded):
         raise ValueError("Invalid embedding batch")
     return encoded

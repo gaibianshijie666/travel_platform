@@ -1,9 +1,12 @@
 """只初始化空演示库，已有数据不覆盖。"""
 
+import logging
+
 from sqlalchemy import inspect, select
 
 from app.config import settings
 from app.core.db import SessionLocal, engine, transaction
+from app.engines.rag import store
 from app.engines.rag.engine import publish
 from app.engines.rag.ingest import seed_documents
 from app.fixtures import seed_accounts, seed_orders
@@ -27,3 +30,8 @@ def initialize() -> None:
         index = db.get(KnowledgeIndex, 1)
     if not index or not index.generation:
         publish()
+    elif index.embedding != store.model_name() and settings.embedding_backend == "bge-m3":
+        try:
+            publish()
+        except Exception:
+            logging.getLogger(__name__).exception("BGE-M3 索引升级失败，保留上一代索引")

@@ -111,3 +111,37 @@ def test_repeated_rebuild_and_modes(api) -> None:
             hits, _ = retrieve(db, "洱海环湖怎么玩", city="大理", mode=mode)
             assert any("洱海环湖" in c["heading_path"] for c in hits[:3])
             assert all(c["line"] >= 1 and c["source"] and c["version"] for c in hits)
+
+
+def test_bge_upgrade_failure_preserves_query_encoder(api, monkeypatch, tmp_path):
+    from app.bootstrap import initialize
+    from app.config import settings
+
+    old = api.get("documents", "admin")["index"]
+    monkeypatch.setattr(settings, "embedding_backend", "bge-m3")
+    monkeypatch.setattr(settings, "bge_dir", tmp_path)
+    initialize()
+    assert api.get("documents", "admin")["index"] == old
+    result = api.post("rag/ask", {"question": "洱海环湖", "mode": "vector"})
+    assert result["citations"] and not result["note"]
+
+
+def test_real_semantic_retrieval(api, monkeypatch):
+    from app.bootstrap import initialize
+    from app.config import settings
+
+    if not (settings.bge_dir / "model_int8.onnx").is_file():
+        pytest.skip("运行 scripts/install_bge.py 后复验本地语义检索")
+    monkeypatch.setattr(settings, "embedding_backend", "bge-m3")
+    initialize()
+    index = api.get("documents", "admin")["index"]
+    assert index["embedding"].startswith("bge-m3-")
+    assert len(store.vectors(["寄放箱包"])[0]) == 1024
+    for query, heading in [("寄放箱包", "行李寄存"), ("离开宾馆最迟何时交还钥匙", "入住与退房时间")]:
+        result = api.chat(query)
+        assert heading in result["citations"][0]["heading_path"]
+    assert not api.post("rag/ask", {"question": "水星公转周期"})["citations"]
+    local = api.post("rag/ask", {"question": "丽江 寄放箱包", "city": "丽江"})
+    assert "行李寄存" in local["citations"][0]["heading_path"]
+    initialize()
+    assert api.get("documents", "admin")["index"] == index

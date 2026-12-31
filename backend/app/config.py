@@ -24,8 +24,14 @@ class Settings(BaseSettings):
     llm_base_url: Literal["https://api.deepseek.com"] = "https://api.deepseek.com"
     llm_model: Literal["deepseek-flash"] = "deepseek-flash"
     vector_store: Literal["chroma", "sql"] = "chroma"
+    embedding_backend: Literal["auto", "features", "bge-m3"] = "auto"
+    bge_dir: Path = ROOT.parent / ".local" / "bge-m3"
 
     def model_post_init(self, __context: object) -> None:
+        self.bge_dir = (ROOT / self.bge_dir).resolve()
+        if self.embedding_backend == "auto":
+            ready = all((self.bge_dir / f).is_file() for f in ("model_int8.onnx", "tokenizer.json"))
+            self.embedding_backend = "bge-m3" if ready else "features"
         self.data_dir = (ROOT / self.data_dir).resolve()
         default_db = not self.database_url
         if default_db:

@@ -40,6 +40,7 @@ def run(folder: Path) -> dict:
     from app.core.db import SessionLocal, engine, readonly_engine, transaction
     from app.engines.biz import engine as actions
     from app.engines.nl2sql.generator import answer_data
+    from app.engines.rag import store
     from app.engines.rag.answer import answer_question
     from app.engines.rag.retriever import retrieve
     from app.models import AuditLog, Chunk, Document, OrderRefund, TravelOrder, User
@@ -51,7 +52,7 @@ def run(folder: Path) -> dict:
             "frozen_time": "2026-12-28 12:00:00 +08:00",
             "seed": 921,
             "model": "no language model",
-            "embedding": "zh-features-v1",
+            "embedding": store.model_name(),
             "vector_store": "ChromaDB",
             "rrf_k": 60,
             "query_sha256": hashlib.sha256(QUESTIONS.read_bytes()).hexdigest(),

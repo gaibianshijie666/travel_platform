@@ -29,7 +29,8 @@ def badge(ok: bool) -> str:
     return '<span class="ok">命中</span>' if ok else '<span class="bad">未命中</span>'
 
 
-modes = {"keyword": "关键词", "vector": "特征向量", "hybrid": "混合检索"}
+vector_label = "BGE-M3" if evaluation["embedding"].startswith("bge-m3-") else "特征向量"
+modes = {"keyword": "关键词", "vector": vector_label, "hybrid": "混合检索"}
 n = len(evaluation["retrieval"])
 bars = ""
 for code, name in modes.items():
@@ -136,12 +137,12 @@ body = f"""
 <div class="pair"><article><b>XY1001　普通房</b><h3>18:00 前可免费取消</h3><p>截至入住前一天北京时间 18 点，可退回剩余已付金额。截止后需人工核对首晚费用。</p></article>
 <article><b>XY1002　限时特价房</b><h3>预订后不可退</h3><p>同一家酒店、相同入住日，特价房适用独立条款，自助可退金额为零。</p></article></div>
 <h3>前三个片段命中预期条款的比例</h3>
-<p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。特征向量为字词散列与同义表达，混合检索使用 RRF，常数为 60。</p>
+<p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation['embedding'])}，混合检索使用 RRF，常数为 60。</p>
 <div class="bars">{bars}</div>
-<p>关键词检索在“便宜房”和“存包”的口语问法上漏检。向量与混合检索本次同分，仅凭这套小样本不能判断两者在其他资料上的优劣。</p>
+<p>展开下表可以核对每种方法返回的标题。仅凭这套小样本不能判断各方法在其他资料上的优劣。</p>
 <details class="block"><summary>检查 {n} 道题的召回结果</summary>
 <label><input type="checkbox" id="miss"> 只看发生漏检的题</label>
-<div id="recall">{table(["点击题目看前三条", "关键词", "特征向量", "混合"], topics)}</div></details>
+<div id="recall">{table(["点击题目看前三条", "关键词", vector_label, "混合"], topics)}</div></details>
 <details class="block"><summary>核对退订引文　{evaluation["supported"]} / {len(claims)} 个目标短句有原文依据</summary>
 <p>短句须同时出现在答复和所引片段中。该检查只覆盖预先标注的关键短句。</p>
 {table(["问题", "目标短句", "引用位置"], claims)}</details>
