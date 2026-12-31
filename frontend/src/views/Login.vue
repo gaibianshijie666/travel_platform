@@ -5,6 +5,9 @@ import { state, login } from '../api/client.js'
 const router = useRouter()
 const account = ref(''),
   password = ref(''),
+  registering = ref(false),
+  nickname = ref(''),
+  repeated = ref(''),
   busy = ref(''),
   error = ref('')
 const demos = [
@@ -12,6 +15,10 @@ const demos = [
   ['operator', '运营人员', 'trend'],
   ['admin', '管理员', 'settings'],
 ]
+function toggleRegistration() {
+  registering.value = !registering.value
+  nickname.value = repeated.value = password.value = error.value = ''
+}
 async function enter(role = '') {
   if (busy.value) return
   error.value = ''
@@ -19,9 +26,20 @@ async function enter(role = '') {
     error.value = '请输入账号和密码。'
     return
   }
+  if (registering.value) {
+    if (!nickname.value.trim()) return (error.value = '请填写昵称。')
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{3,31}$/.test(account.value.trim()))
+      return (error.value = '账号为 4 至 32 位字母、数字、下划线或短横线，以字母或数字开头。')
+    if (password.value.trim().length < 8) return (error.value = '请设置至少 8 个字符的密码。')
+    if (repeated.value !== password.value) return (error.value = '两次输入的密码不一致。')
+  }
   busy.value = role || 'normal'
   try {
-    await login(role || account.value.trim(), role ? 'travel123' : password.value)
+    await login(
+      role || account.value.trim(),
+      role ? 'travel123' : password.value,
+      registering.value ? nickname.value.trim() : undefined,
+    )
     await router.replace('/chat')
   } catch (e) {
     error.value = e.message
@@ -38,18 +56,29 @@ async function enter(role = '') {
     </section>
     <section class="account">
       <div class="login-inner">
-        <h1>欢迎回来</h1>
-        <p>登录行屿旅行，继续你的旅程</p>
+        <h1>{{ registering ? '注册游客账号' : '欢迎回来' }}</h1>
+        <p>
+          {{ registering ? '本机演示账号，请勿填写真实个人信息或常用密码。' : '登录行屿旅行，继续你的旅程' }}
+        </p>
         <form @submit.prevent="enter()" class="login-form">
+          <label class="field" v-if="registering"
+            ><span>昵称</span
+            ><el-input
+              v-model="nickname"
+              placeholder="输入旅行昵称"
+              maxlength="32"
+              size="large"
+              autocomplete="nickname"
+          /></label>
           <label class="field"
             ><span>账号</span>
             <el-input
               v-model="account"
               name="username"
               autocomplete="username"
-              placeholder="请输入账号"
+              :placeholder="registering ? '4 至 32 位字母、数字、下划线或短横线' : '请输入账号'"
               size="large"
-              maxlength="64"
+              :maxlength="registering ? 32 : 64"
             >
               <template #prefix><Icon name="user" /></template>
             </el-input>
@@ -60,15 +89,26 @@ async function enter(role = '') {
               type="password"
               v-model="password"
               name="password"
-              autocomplete="current-password"
+              :autocomplete="registering ? 'new-password' : 'current-password'"
               show-password
-              placeholder="请输入密码"
+              :placeholder="registering ? '至少 8 个字符' : '请输入密码'"
               size="large"
               maxlength="128"
             >
               <template #prefix><Icon name="lock" /></template>
             </el-input>
           </label>
+          <label class="field" v-if="registering"
+            ><span>确认密码</span
+            ><el-input
+              v-model="repeated"
+              placeholder="再次输入密码"
+              autocomplete="new-password"
+              maxlength="128"
+              show-password
+              type="password"
+              size="large"
+          /></label>
           <p v-if="error" role="alert" class="error">{{ error }}</p>
           <el-button
             type="primary"
@@ -76,10 +116,19 @@ async function enter(role = '') {
             :loading="busy === 'normal'"
             :disabled="!!busy"
             size="large"
-            >登录</el-button
+            >{{ registering ? '注册并登录' : '登录' }}</el-button
           >
         </form>
-        <div v-if="state.mode?.demo" class="demo">
+        <button
+          v-if="state.mode?.allow_registration"
+          class="link switch-account"
+          type="button"
+          :disabled="!!busy"
+          @click="toggleRegistration"
+        >
+          {{ registering ? '返回登录' : '注册游客账号' }}
+        </button>
+        <div v-if="state.mode?.demo && !registering" class="demo">
           <div class="line">选择身份，快速体验</div>
           <div class="identities">
             <button v-for="[id, label, icon] in demos" :key="id" :disabled="!!busy" @click="enter(id)">
@@ -94,6 +143,10 @@ async function enter(role = '') {
   </main>
 </template>
 <style scoped>
+.switch-account {
+  margin: 16px auto 0;
+  display: block;
+}
 .login {
   min-height: 100vh;
   min-height: 100dvh;

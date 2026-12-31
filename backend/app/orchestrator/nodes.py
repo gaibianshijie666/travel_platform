@@ -14,6 +14,7 @@ from app.engines import web as live
 from app.engines.biz import engine as actions
 from app.engines.biz import service
 from app.engines.nl2sql.generator import answer_data
+from app.engines.rag import graph as relations
 from app.engines.rag.answer import answer_question
 from app.models import Document
 from app.orchestrator import language as lang
@@ -276,6 +277,9 @@ def knowledge(state: dict) -> dict:
     ctx, q = dict(state["context"]), state["message"]
     prior = ctx.get("knowledge", {}) if ctx.get("last") == "knowledge" else {}
     city, hotel_id = lang.catalog(q, ctx.get("city", ""))
+    if relations.relation_query(q):
+        city = lang.catalog(q, relations.REGIONS[relations.anchor(q)])[0]
+        prior = {}
     inherited = prior.get("topic", "") if lang.CITY_FOLLOWUP.fullmatch(q) else ""
     if city != prior.get("city"):
         prior = {}

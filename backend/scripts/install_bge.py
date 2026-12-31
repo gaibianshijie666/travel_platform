@@ -20,12 +20,12 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def install(name, size, expected):
-    dest = TARGET / Path(name).name
+def install(name, size, expected, *, url=URL, target=TARGET):
+    dest = target / Path(name).name
     if dest.exists() and digest(dest) == expected:
         return
     chunk = 4 * 1024 * 1024
-    parts = TARGET / (dest.name + ".parts")
+    parts = target / (dest.name + ".parts")
     parts.mkdir(exist_ok=True)
 
     def fetch(start):
@@ -35,7 +35,7 @@ def install(name, size, expected):
             return path
         for attempt in range(4):
             try:
-                response = client.get(URL + name, headers={"Range": f"bytes={start}-{end}"})
+                response = client.get(url + name, headers={"Range": f"bytes={start}-{end}"})
                 response.raise_for_status()
                 if response.headers.get("content-range") != f"bytes {start}-{end}/{size}":
                     raise ValueError("服务器返回的模型分段不匹配")

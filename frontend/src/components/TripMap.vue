@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { request } from '../api/client.js'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 const props = defineProps({ stops: { type: Array, required: true }, active: Number })
@@ -11,15 +12,54 @@ let map,
   observer,
   markers = [],
   tiles
+const road = ref(null),
+  status = ref(''),
+  loading = ref(false)
+let controller
+async function driving() {
+  if (loading.value) return
+  if (road.value) {
+    road.value = null
+    paint()
+    return
+  }
+  const active = new AbortController()
+  controller = active
+  loading.value = true
+  status.value = ''
+  try {
+    const data = await request('/routes/driving', {
+      method: 'POST',
+      body: { stops: props.stops.map((p) => p.name) },
+      signal: active.signal,
+    })
+    if (controller !== active) return
+    road.value = data
+    paint()
+  } catch (e) {
+    if (controller === active && !active.signal.aborted) status.value = e.message + ' 已保留直线示意。'
+  } finally {
+    if (controller === active) loading.value = false
+  }
+}
+function reset() {
+  controller?.abort()
+  controller = null
+  road.value = null
+  loading.value = false
+  status.value = ''
+  paint()
+}
 function paint() {
   if (!map) return
   layer.clearLayers()
-  const line = props.stops.map((p) => [p.lat, p.lon])
-  const bounds = L.latLngBounds(line)
+  const stops = props.stops.map((p) => [p.lat, p.lon])
+  const line = road.value?.line || stops
+  const bounds = L.latLngBounds([...line, ...stops])
   map.fitBounds(bounds, { padding: [46, 48], maxZoom: 16, animate: false })
   L.polyline(line, { color: '#fff', weight: 8, opacity: 0.92 }).addTo(layer)
-  L.polyline(line, { color: '#08685f', weight: 4, dashArray: '9 7' }).addTo(layer)
-  markers = line.map((x, i) => {
+  L.polyline(line, { color: '#08685f', weight: 4, dashArray: road.value ? null : '9 7' }).addTo(layer)
+  markers = stops.map((x, i) => {
     const label = props.stops[i].name
     const marker = L.marker(x, {
       title: label,
@@ -73,14 +113,30 @@ onMounted(() => {
   })
   observer.observe(root.value)
 })
-watch(() => props.stops, paint)
+watch(() => props.stops, reset)
 watch(() => props.active, highlight)
 onBeforeUnmount(() => {
+  controller?.abort()
   observer?.disconnect()
   map?.remove()
 })
 </script>
 <template>
+  <section class="driving" v-if="stops.length > 1">
+    <button type="button" @click="driving" :disabled="loading">
+      {{ loading ? '正在查路…' : road ? '切换直线示意' : '查询驾车路线' }}
+    </button>
+    <div aria-live="polite" class="small muted">
+      <template v-if="road">
+        <strong>{{ road.km }} 公里 · 约 {{ road.minutes }} 分钟</strong>（不含实时路况）
+        <div v-for="(leg, i) in road.legs" :key="i">
+          {{ i + 1 }} → {{ i + 2 }}　{{ leg.km }} 公里，约 {{ leg.minutes }} 分钟
+        </div>
+        <span v-if="road.max_walk_m > 100">道路定位点与景点参考点最多相差约 {{ road.max_walk_m }} 米。</span>
+      </template>
+      <template v-else>{{ status || '虚线表示游览顺序。查询时只向 OSRM 发送景点坐标。' }}</template>
+    </div>
+  </section>
   <div class="atlas">
     <div class="sheet" ref="root" role="region" aria-label="当日行程地图"></div>
     <button type="button" class="reset" @click="paint">全览路线</button>
@@ -88,6 +144,28 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+.driving {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+}
+.driving button {
+  color: var(--brand);
+  padding: 6px 10px;
+  border: 1px solid #8fbfb2;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.driving button:hover {
+  background: var(--mint);
+}
+.driving .small {
+  flex: 1 1 180px;
+}
+.driving strong {
+  color: var(--ink);
+}
 .atlas {
   position: relative;
   isolation: isolate;

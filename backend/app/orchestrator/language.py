@@ -12,6 +12,7 @@ from app.core.common import BusinessError, redact, today
 from app.core.db import SessionLocal
 from app.engines import trips
 from app.engines.nl2sql.generator import PATTERN
+from app.engines.rag.graph import relation_query
 from app.engines.web import SENSITIVE
 from app.models import Hotel
 
@@ -193,6 +194,8 @@ def _rules(q: str, ctx: dict) -> str:
     last = ctx.get("last")
     if ORDER_NO.search(q):
         return "order"
+    if relation_query(q) and not LIVE.search(q):
+        return "knowledge"
     if public_query(q) and (
         LIVE.search(q) or (last == "web" and (WEB_FOLLOWUP.fullmatch(q) or CITY_FOLLOWUP.fullmatch(q)))
     ):
@@ -263,6 +266,8 @@ def classify(q: str, ctx: dict) -> tuple[str, dict, str]:
     fallback = _rules(q, ctx)
     if not ORDER_NO.search(q) and (SENSITIVE.search(q) or re.search("密码|密钥|验证码|银行卡|护照号", q)):
         return "clarify", {"private": True}, ""
+    if fallback == "knowledge" and relation_query(q):
+        return fallback, {}, ""
     if fallback in {"hotel", "knowledge"} and CITY_FOLLOWUP.fullmatch(q) and ctx.get("last") == fallback:
         return fallback, {}, ""
     if not settings.llm_api_key or fallback in {"order", "chitchat", "data", "web", "trip"}:

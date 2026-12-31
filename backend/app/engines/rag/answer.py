@@ -11,6 +11,7 @@ from app.config import settings
 from app.core import llm
 from app.core.common import redact
 from app.core.policy import evaluate
+from app.engines.rag import graph
 from app.engines.rag.retriever import retrieve
 from app.engines.rag.store import ALIASES, tokens
 from app.models import Document
@@ -121,13 +122,17 @@ def answer_question(
     checkin: date | None = None,
     mode: str = "hybrid",
 ) -> dict:
+    if mode == "hybrid" and not hotel_id and not room_kind and graph.relation_query(query):
+        linked = graph.answer(db, query, city, on_date)
+        if linked:
+            return linked
     if not room_kind:
         special = bool(re.search(r"特价房|打折房|便宜房|特惠房", query))
         standard = bool(re.search(r"普通房|标准房|正常房", query))
         if special != standard:
             room_kind = "special" if special else "standard"
     # 城市已有独立过滤条件。避免仅因地名重合，就把无关的本地景点当作问题证据。
-    lookup = query.replace(city, "").strip() if city else query
+    lookup = query if graph.anchor(query) else (query.replace(city, "").strip() if city else query)
     lookup = lookup or query
     if mode == "hybrid":
         for phrase, alias in ALIASES.items():
@@ -141,7 +146,7 @@ def answer_question(
     if policy:
         refs.sort(key=lambda r: not r["heading_path"].endswith(" / 退订条款"))
     useful = set(tokens(lookup)) - {"怎么", "什么", "可以", "请问", "一下", "有什", "哪些", "没有", "介绍"}
-    overlap = any(useful.intersection(tokens(r["snippet"] + r["heading_path"])) for r in refs)
+    overlap = any(useful.intersection(tokens(r["snippet"] + " " + r["heading_path"])) for r in refs)
     if not overlap:
         # 无共同词时仅允许高相似度的语义命中。退订、退款仍要求条款有字面依据。
         refs = [] if policy else [r for r in refs if (r.get("semantic_similarity") or 0) >= 0.55]

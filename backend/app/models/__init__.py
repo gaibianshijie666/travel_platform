@@ -12,8 +12,11 @@ from app.models.platform import (
     Role,
     User,
 )
+from app.models.travel import SavedTrip, TravelPreference
 
 __all__ = [
+    "SavedTrip",
+    "TravelPreference",
     "Base",
     "AppUser",
     "Hotel",

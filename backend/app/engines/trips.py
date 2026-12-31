@@ -5,34 +5,28 @@ import re
 from datetime import date, timedelta
 from itertools import permutations
 from math import ceil
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from app.config import settings
 from app.core import llm
 from app.core.common import BusinessError, today
 from app.engines.places import PLACES, THEMES, distance
+from app.engines.travel_memory import Defaults, FavoriteInput, defaults
 from app.engines.web import SENSITIVE
 
+DAILY = {"舒缓": 110, "标准": 135, "紧凑": 160}
+DEADLINE = {"舒缓": 990, "标准": 1080, "紧凑": 1170}
 
-class Preferences(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    city: str
+
+class Preferences(Defaults):
     start: date = Field(default_factory=lambda: today() + timedelta(days=1))
-    days: int = Field(default=2, ge=1, le=4)
-    people: int = Field(default=1, ge=1, le=12)
-    budget: int | None = Field(default=None, ge=1, le=1_000_000)
-    pace: Literal["舒缓", "标准", "紧凑"] = "标准"
-    interests: list[str] = Field(default_factory=list, max_length=6)
     avoid: list[str] = Field(default_factory=list, max_length=12)
     use_ai: bool = True
     notes: str = Field(default="", max_length=160)
 
     @model_validator(mode="after")
     def validate_trip(self):
-        if self.city not in PLACES or set(self.interests) - set(THEMES):
-            raise ValueError("目的地或兴趣超出支持范围")
         if not today() <= self.start <= today() + timedelta(days=730):
             raise ValueError("出发日期须在未来两年内")
         if set(self.avoid) - {p["name"] for p in PLACES[self.city]}:
@@ -118,7 +112,7 @@ def plan(pref: Preferences):
         raise BusinessError("可选地点不足，请减少排除项或缩短天数。")
     picks, mode = _rank(pref, points)
     count = {"舒缓": 2, "标准": 3, "紧凑": 3}[pref.pace]
-    daily = {"舒缓": 110, "标准": 135, "紧凑": 160}[pref.pace]
+    daily = DAILY[pref.pace]
     base = pref.people * pref.days * daily
     cap = pref.budget
     cost = base
@@ -135,7 +129,7 @@ def plan(pref: Preferences):
         for n in range(min(count, len(points) - left), 0, -1):
             for route in permutations(points, n):
                 stops, km, end = _schedule(route, pref.pace)
-                if end > {"舒缓": 990, "标准": 1080, "紧凑": 1170}[pref.pace]:
+                if end > DEADLINE[pref.pace]:
                     continue
                 fee = sum(p["cost"] for p in route) * pref.people
                 reserve = sum(sorted(p["cost"] for p in points if p not in route)[:left]) * pref.people
@@ -168,8 +162,16 @@ def plan(pref: Preferences):
                 cost=fee + daily * pref.people,
             )
         )
+    return itinerary(pref, days, mode)
+
+
+def itinerary(pref, days, mode):
+    cost = sum(day["cost"] for day in days)
+    base = DAILY[pref.pace] * pref.people * pref.days
+    preferences = pref.model_dump(mode="json")
+    preferences["notes"] = ""
     return {
-        "preferences": pref.model_dump(mode="json"),
+        "preferences": preferences,
         "days": days,
         "cost": cost,
         "activity": cost - base,
@@ -178,6 +180,36 @@ def plan(pref: Preferences):
         "mode": mode,
         "disclaimer": "按全员估算，含活动、餐饮和市内交通，不含住宿和往返大交通。时间与费用仅作参考，出发前请核对开放时间、票价和路况。",
     }
+
+
+def snapshot(body: FavoriteInput):
+    """按合法地点和游览顺序重建，拒绝客户端自报的金额、说明、坐标及任意文本。"""
+    pref = body.preferences
+    catalog = {p["name"]: p for p in PLACES[pref.city]}
+    if len(body.route) != pref.days or set(pref.avoid) - catalog.keys() or pref.start.year > 9998:
+        raise BusinessError("日期、天数或排除地点无效。")
+    seen = set(pref.avoid)
+    days = []
+    for i, names in enumerate(body.route):
+        if (
+            not 1 <= len(names) <= (2 if pref.pace == "舒缓" else 3)
+            or len(set(names)) != len(names)
+            or set(names) & seen
+            or set(names) - catalog.keys()
+        ):
+            raise BusinessError("请使用规划生成的地点与游览顺序。")
+        seen.update(names)
+        stops, km, end = _schedule([catalog[n] for n in names], pref.pace)
+        if end > DEADLINE[pref.pace]:
+            raise BusinessError("行程超过可用时间。")
+        cost = (sum(p["cost"] for p in stops) + DAILY[pref.pace]) * pref.people
+        days.append(
+            dict(date=(pref.start + timedelta(days=i)).isoformat(), stops=stops, distance=km, cost=cost)
+        )
+    result = itinerary(pref, days, "收藏行程")
+    if pref.budget and result["cost"] > pref.budget:
+        raise BusinessError("行程超出预算，请重新规划。")
+    return result
 
 
 TRIP = re.compile(
@@ -209,7 +241,8 @@ def dialogue(state):
     q = state["message"]
     ctx = dict(state["context"])
     old = ctx.get("trip", {}) if ctx.get("last") == "trip" else {}
-    prefs = dict(old)
+    saved = defaults(state["uid"]) if not old and not re.search("不用偏好|不使用偏好|忽略偏好", q) else None
+    prefs = dict(old or saved or {})
     cities = [c for c in KNOWN_CITIES if c in q]
     if len(cities) > 1 or (cities and cities[0] not in PLACES):
         return {
@@ -217,7 +250,10 @@ def dialogue(state):
             "context": ctx,
             "payload": {},
         }
-    city = next(iter(cities), state.get("hint", {}).get("city") or prefs.get("city") or ctx.get("city", ""))
+    city = next(
+        iter(cities),
+        state.get("hint", {}).get("city") or old.get("city") or ctx.get("city") or prefs.get("city", ""),
+    )
     if city not in PLACES and city:
         return {
             "answer": "这个目的地暂时没有规划资料。可选大理、丽江、成都、西安或三亚。",
@@ -285,10 +321,12 @@ def dialogue(state):
             "context": ctx,
             "payload": {},
         }
-    ctx.update(last="trip", city=city, trip=settings_in.model_dump(mode="json"))
+    ctx.update(last="trip", city=city, trip=settings_in.model_dump(mode="json", exclude={"notes"}))
     try:
         result = plan(settings_in)
     except BusinessError as exc:
         return {"answer": str(exc), "context": ctx, "payload": {}}
     answer = f"{city}{settings_in.days}日游，{settings_in.people}人合计预估 {result['cost']} 元。"
+    if saved:
+        answer += " 已参考你的旅行偏好，可继续修改条件。"
     return {"answer": answer, "context": ctx, "payload": {"itinerary": result}}

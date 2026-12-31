@@ -26,7 +26,10 @@ def badge(ok: bool) -> str:
 
 
 vector_label = "BGE-M3" if evaluation["embedding"].startswith("bge-m3-") else "特征向量"
-modes = {"keyword": "关键词", "vector": vector_label, "hybrid": "混合检索"}
+modes = {"keyword": "BM25", "vector": vector_label, "fusion":"融合", "hybrid": "精排后" if evaluation.get("reranker") else "最终结果"}
+rank_table=table(["方法","首条命中","前三命中"],[
+    [label, str(evaluation["top1_hits"][key]),str(evaluation["top3_hits"][key])] for key,label in modes.items()
+])
 n = len(evaluation["retrieval"])
 bars = ""
 for code, name in modes.items():
@@ -154,7 +157,7 @@ def performance_section():
         )
     index_table = table(["操作", "原总耗时", "现总耗时", "原写事务", "现写事务", "复用片段"], changes)
     return f"""
-<section id="performance"><h2>本机并发与知识库发布</h2>
+<section id="performance"><h2>本机并发与知识库发布（P2 基线）</h2><p class="note">下列数据来自加入精排与新功能之前的 P2 性能实验，不能代表当前完整语义检索耗时。</p>
 <p>六项共 {ok} / {total} 次成功，预热错误 {warmup_errors} 次。单进程回环 HTTP，{run["concurrency"]} 个并发客户端，每项先预热 {run["warmup_per_scenario"]} 次，再测 {run["samples_per_scenario"]} 次。下表延迟单位为毫秒。</p>
 <p class="meta">{fmt(run["environment"]["os"])} · Python {fmt(run["environment"]["python"])} · SQLite · {fmt(run["fixture"]["store"])} · {fmt(run["fixture"]["embedding"])}</p>
 {metrics}
@@ -173,6 +176,8 @@ def performance_section():
 pictures = {
     "traveler": "旅行助理",
     "draft": "对话草稿",
+    "graph": "地点图谱",
+    "road": "驾车路线",
     "trip": "行程规划",
     "trip-mobile": "手机路线",
     "hotels": "找酒店",
@@ -200,11 +205,14 @@ body = f"""
 <article><b>XY1002　限时特价房</b><h3>预订后不可退</h3><p>同一家酒店、相同入住日，特价房适用独立条款，自助可退金额为零。</p></article></div>
 <h3>前三个片段命中预期条款的比例</h3>
 <p>同一组 {n} 道题，使用相同的范围、房型与生效日期。目标标题出现在前三名即算命中。本次编码器为 {fmt(evaluation["embedding"])}，混合检索使用 RRF，常数为 60。</p>
+<p>本次精排模型为 {fmt(evaluation.get("reranker") or "未启用")}，最多检查 {evaluation.get("rerank_candidates",0)} 个候选。下表为命中题数，最终排序保留合同优先级，并为向量首选提供保护。</p>
+{rank_table}
+<p class="note">精排前后，首条命中从 {evaluation["top1_hits"]["fusion"]} 题变为 {evaluation["top1_hits"]["hybrid"]} 题，前三条命中从 {evaluation["top3_hits"]["fusion"]} 题变为 {evaluation["top3_hits"]["hybrid"]} 题。这套题参与过排序调整，结果用于回归，不能当作独立测试集的准确率。</p>
 <div class="bars">{bars}</div>
 <p>新增的 80 道题按地点与路线模板构造。混合检索遇到地点手册时会保留语义首选并优先展示不同文档。展开下表可以核对每种方法返回的标题。仅凭这套小样本不能判断各方法在其他资料上的优劣。</p>
 <details class="block"><summary>检查 {n} 道题的召回结果</summary>
 <label><input type="checkbox" id="miss"> 只看发生漏检的题</label>
-<div id="recall">{table(["点击题目看前三条", "关键词", vector_label, "混合"], topics)}</div></details>
+<div id="recall">{table(["点击题目看前三条", *modes.values()], topics)}</div></details>
 <details class="block"><summary>核对条款与地点引文　{evaluation["supported"]} / {len(claims)} 个目标短句有原文依据</summary>
 <p>短句须同时出现在答复和所引片段中。新增 60 道地点时长题来自规划目录，用于一致性回归，不是独立事实核查。</p>
 {table(["问题", "目标短句", "引用位置"], claims)}</details>

@@ -1,12 +1,54 @@
 <script setup>
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
-import { can, dayAfter } from '../api/client.js'
+import { can, dayAfter, post, notifyError } from '../api/client.js'
 const TripMap = defineAsyncComponent(() => import('./TripMap.vue'))
 const props = defineProps({
   plan: { type: Object, required: true },
   compact: Boolean,
+  archived: Boolean,
   canReplace: { type: Boolean, default: true },
 })
+const saving = ref(false),
+  favorited = ref(false),
+  downloading = ref(false)
+async function savePlan() {
+  if (saving.value || favorited.value) return
+  saving.value = true
+  const plan = props.plan
+  try {
+    const { city, start, people, days, budget, pace, interests, avoid } = plan.preferences
+    const route = plan.days.map((d) => d.stops.map((p) => p.name))
+    await post('/trips/favorites', {
+      preferences: { city, start, people, days, budget, pace, interests, avoid },
+      route,
+    })
+    if (props.plan === plan) favorited.value = true
+  } catch (e) {
+    notifyError(e)
+  } finally {
+    saving.value = false
+  }
+}
+async function download() {
+  if (downloading.value) return
+  const plan = props.plan
+  downloading.value = true
+  try {
+    const { tripPdf } = await import('./tripPdf.js')
+    const url = URL.createObjectURL(await tripPdf(plan))
+    const link = document.createElement('a')
+    link.download = '行屿旅行-' + plan.preferences.city + '-' + plan.preferences.start + '.pdf'
+    link.href = url
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) {
+    notifyError(e)
+  } finally {
+    downloading.value = false
+  }
+}
 const emit = defineEmits(['exclude'])
 const active = ref(0),
   index = ref(0),
@@ -16,6 +58,7 @@ const day = computed(() => props.plan.days[index.value]),
 watch(
   () => props.plan,
   (next, prev) => {
+    favorited.value = false
     if (
       next.preferences.city !== prev.preferences.city ||
       next.preferences.start !== prev.preferences.start ||
@@ -44,6 +87,17 @@ function select(i) {
     <div class="budget">
       活动 ¥{{ plan.activity }}　餐饮 ¥{{ plan.meals }}　交通 ¥{{ plan.transit }}
       <span v-if="prefs.budget">　预算余量 ¥{{ prefs.budget - plan.cost }}</span>
+    </div>
+    <div class="tools">
+      <button class="link" v-if="!archived" :disabled="saving || favorited" @click="savePlan">
+        <Icon :name="favorited ? 'tick' : 'star'" :size="15" />{{
+          saving ? '收藏中…' : favorited ? '已收藏' : '收藏行程'
+        }}
+      </button>
+      <button class="link" :disabled="downloading" @click="download">
+        <Icon name="doc" :size="15" />{{ downloading ? '正在生成…' : '导出 PDF' }}
+      </button>
+      <span v-if="favorited" role="status" class="muted small">可在行程规划的「我的收藏」查看</span>
     </div>
     <nav aria-label="行程日期">
       <button v-for="(d, i) in plan.days" :key="d.date" @click="select(i)" :aria-pressed="index === i">
@@ -84,7 +138,7 @@ function select(i) {
         <template v-if="open">
           <TripMap :stops="day.stops" :active="active" @focus="active = $event" />
           <p class="small muted">
-            连线表示游览顺序，非道路导航。坐标为附近参考点。<a
+            时间线为直线距离及估算转场时间，驾车路线以地图为准。<a
               class="link"
               target="_blank"
               rel="noopener noreferrer"
@@ -114,6 +168,22 @@ function select(i) {
   </section>
 </template>
 <style scoped>
+.tools {
+  display: flex;
+  gap: 4px 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+.tools button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.tools button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+
 .route-book {
   background: white;
   padding: 24px;
